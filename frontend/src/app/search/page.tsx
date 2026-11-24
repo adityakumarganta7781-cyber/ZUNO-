@@ -422,7 +422,7 @@ function SearchContent() {
                 </h3>
 
                 <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-                  We couldn't find anything matching "{urlQuery}" in this
+                  We couldn&apos;t find anything matching &quot;{urlQuery}&quot; in this
                   category. Try another keyword or choose a different category.
                 </p>
 

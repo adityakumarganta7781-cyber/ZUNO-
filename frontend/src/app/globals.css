@@ -3,8 +3,7 @@
 @tailwind components;
 @tailwind utilities;
 
-:root,
-.dark {
+:root {
   color-scheme: light;
   --background: 255 255 255;
   --foreground: 48 27 34;
@@ -13,6 +12,17 @@
   --border: 232 218 222;
   --primary: 100 28 50;
   --muted-foreground: 125 101 109;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: 25 18 22;
+  --foreground: 248 240 243;
+  --card: 38 27 33;
+  --muted: 53 37 45;
+  --border: 78 53 64;
+  --primary: 190 105 133;
+  --muted-foreground: 183 157 168;
 }
 
 * {

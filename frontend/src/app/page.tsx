@@ -1,21 +1,20 @@
 
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 
 export default function Home() {
   const router = useRouter();
   const { user, loading } = useAuth();
+  const [introComplete, setIntroComplete] = useState(false);
 
   useEffect(() => {
     const handleIntroComplete = (event: MessageEvent) => {
-      if (event.data?.type !== "ZUNO_INTRO_COMPLETE") return;
-
-      if (loading) return;
-
-      router.replace(user ? "/dashboard" : "/login");
+      if (event.data?.type === "ZUNO_INTRO_COMPLETE") {
+        setIntroComplete(true);
+      }
     };
 
     window.addEventListener("message", handleIntroComplete);
@@ -23,7 +22,13 @@ export default function Home() {
     return () => {
       window.removeEventListener("message", handleIntroComplete);
     };
-  }, [router, user, loading]);
+  }, []);
+
+  useEffect(() => {
+    if (!introComplete || loading) return;
+
+    router.replace(user ? "/dashboard" : "/login");
+  }, [introComplete, loading, user, router]);
 
   return (
     <main className="fixed inset-0 overflow-hidden bg-[#14040A]">

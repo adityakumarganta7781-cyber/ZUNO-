@@ -2,6 +2,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import Sidebar from "@/components/sidebar";
 import Topbar from "@/components/topbar";
 import {
@@ -31,6 +32,7 @@ const categories = [
   "Internships",
   "Research",
   "Events",
+  "Projects",
   "Scholarships",
 ];
 
@@ -40,48 +42,56 @@ const discoveryCategories = [
     description: "Develop industry-ready skills and earn certifications.",
     icon: GraduationCap,
     category: "Courses",
+    href: "/discover/courses",
   },
   {
     title: "Startup Ecosystem",
     description: "Discover startup programs, founders and mentors.",
     icon: Rocket,
     category: "Startups",
+    href: "/discover/startups",
   },
   {
     title: "Hackathons & Competitions",
     description: "Challenge yourself and showcase your ideas.",
     icon: Trophy,
     category: "Hackathons",
+    href: "/discover/hackathons",
   },
   {
     title: "Internships & Careers",
     description: "Explore internships, jobs and career programs.",
     icon: BriefcaseBusiness,
     category: "Internships",
+    href: "/discover/internships",
   },
   {
     title: "Research & Innovation",
     description: "Explore research projects and innovation programs.",
     icon: FlaskConical,
     category: "Research",
+    href: "/discover/research",
   },
   {
     title: "Workshops & Events",
     description: "Learn from experts and participate in events.",
     icon: CalendarDays,
     category: "Events",
+    href: "/discover/events",
   },
   {
     title: "Student Projects",
     description: "Discover projects and find collaborators.",
     icon: Lightbulb,
-    category: "For You",
+    category: "Projects",
+    href: "/discover/projects",
   },
   {
     title: "Scholarships & Fellowships",
     description: "Find financial support and academic opportunities.",
     icon: GraduationCap,
     category: "Scholarships",
+    href: "/discover/scholarships",
   },
 ];
 
@@ -291,14 +301,10 @@ export default function DiscoverPage() {
                 const Icon = category.icon;
 
                 return (
-                  <button
+                  <Link
                     key={category.title}
-                    type="button"
-                    onClick={() => {
-                      setActiveCategory(category.category);
-                      setSearch("");
-                    }}
-                    className="group rounded-2xl border border-border bg-card p-5 text-left transition hover:-translate-y-1 hover:border-[#8F5368]/50 hover:shadow-lg"
+                    href={category.href}
+                    className="group block rounded-2xl border border-border bg-card p-5 text-left transition hover:-translate-y-1 hover:border-[#8F5368]/50 hover:shadow-lg"
                   >
                     <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-[#F8F3F4] text-[#641C32] dark:bg-[#39212B] dark:text-[#D7A9B8]">
                       <Icon size={22} />
@@ -314,7 +320,7 @@ export default function DiscoverPage() {
                       Explore
                       <ArrowUpRight size={14} />
                     </div>
-                  </button>
+                  </Link>
                 );
               })}
             </div>

@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import Sidebar from "@/components/sidebar";
 import Topbar from "@/components/topbar";
 import {
@@ -81,6 +82,8 @@ const emptyContent = {
 };
 
 export default function EventsPage() {
+  const router = useRouter();
+
   const [activeTab, setActiveTab] = useState<EventTab>("discover");
   const [activeCategory, setActiveCategory] = useState("All Events");
   const [search, setSearch] = useState("");
@@ -120,7 +123,6 @@ export default function EventsPage() {
         </div>
 
         <main className="mx-auto w-full max-w-7xl px-5 py-8 sm:px-8 lg:px-10">
-
           <div className="mb-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
             <div>
               <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-border px-3 py-1.5 text-xs font-semibold tracking-wide text-muted-foreground">
@@ -186,7 +188,6 @@ export default function EventsPage() {
           </section>
 
           <section id="events-directory" className="scroll-mt-24">
-
             <div className="mb-6 flex flex-wrap gap-2 border-b border-border pb-4">
               {tabs.map((tab) => {
                 const Icon = tab.icon;
@@ -233,8 +234,12 @@ export default function EventsPage() {
                       key={category.name}
                       type="button"
                       onClick={() => {
-                        setActiveCategory(category.name);
-                        setActiveTab("discover");
+                        if (category.name === "Hackathons") {
+                          router.push("/hackathons");
+                        } else {
+                          setActiveCategory(category.name);
+                          setActiveTab("discover");
+                        }
                       }}
                       className={`flex min-h-[76px] items-center gap-3 rounded-xl border p-3 text-left transition ${
                         selected

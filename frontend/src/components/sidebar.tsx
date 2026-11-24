@@ -33,7 +33,7 @@ const navigation = [
   { name: "Projects", href: "/projects", icon: FolderKanban },
   { name: "Events", href: "/events", icon: CalendarDays },
   { name: "Opportunities", href: "/opportunities", icon: BriefcaseBusiness },
-  { name: "Startups", href: "/startups", icon: Rocket },
+  { name: "Startup Hub", href: "/startups", icon: Rocket },
   { name: "Knowledge Hub", href: "/knowledge-hub", icon: BookOpen },
   { name: "Marketplace", href: "/marketplace", icon: Store },
 ];
@@ -48,9 +48,7 @@ export default function Sidebar({
     pathname === href || pathname.startsWith(`${href}/`);
 
   return (
-    <aside
-      className={`flex h-full w-full flex-col overflow-hidden border-r border-white/15 bg-[#641C32] transition-all duration-300 ease-in-out`}
-    >
+    <aside className="flex h-full w-full flex-col overflow-hidden border-r border-white/15 bg-[#641C32] transition-all duration-300 ease-in-out">
       <div
         className={`flex h-20 shrink-0 items-center border-b border-white/15 ${
           menuOpen ? "justify-between px-5" : "justify-center px-2"
@@ -109,9 +107,7 @@ export default function Sidebar({
                 href={item.href}
                 title={!menuOpen ? item.name : undefined}
                 className={`flex items-center rounded-xl py-3 text-sm font-medium transition-all duration-200 ${
-                  menuOpen
-                    ? "gap-3 px-3"
-                    : "justify-center px-0"
+                  menuOpen ? "gap-3 px-3" : "justify-center px-0"
                 } ${
                   active
                     ? "bg-white text-[#641C32] shadow-md"

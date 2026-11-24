@@ -12,6 +12,7 @@ import {
   Compass,
   Users,
   FolderKanban,
+  Store,
   Sparkles,
   Plus,
   ArrowRight,
@@ -99,6 +100,12 @@ const quickLinks = [
     icon: FolderKanban,
     href: "/projects",
   },
+  {
+    title: "Marketplace",
+    description: "Explore products, services and student creators",
+    icon: Store,
+    href: "/marketplace",
+  },
 ];
 
 function formatDate(date: string) {
@@ -121,7 +128,6 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Shared sidebar state
   const [menuOpen, setMenuOpen] = useState(false);
 
   const fetchDashboard = useCallback(async () => {
@@ -222,7 +228,7 @@ export default function Dashboard() {
       <div className="min-h-screen grid place-items-center bg-background text-foreground">
         <div className="text-center">
           <Loader2 className="mx-auto animate-spin text-primary" size={35} />
-          <p className="mt-4 text-sm text-gray-500">
+          <p className="mt-4 text-sm text-muted-foreground">
             Loading your ZUNO Dashboard...
           </p>
         </div>
@@ -233,9 +239,7 @@ export default function Dashboard() {
   const sidebarWidth = menuOpen ? "256px" : "76px";
 
   return (
-    <div className="min-h-screen w-full bg-[#FFF8FC] text-[#30101F]">
-
-      {/* Sidebar: width is controlled by the same state as main content */}
+    <div className="min-h-screen w-full bg-background text-foreground transition-colors duration-200">
       <aside
         className={`fixed inset-y-0 left-0 z-50 hidden md:block transition-[width] duration-300 ease-in-out ${
           menuOpen ? "w-64" : "w-[76px]"
@@ -247,7 +251,6 @@ export default function Dashboard() {
         />
       </aside>
 
-      {/* Main content moves with the sidebar */}
       <div
         className="min-h-screen w-full transition-[margin-left,width] duration-300 ease-in-out"
         style={{
@@ -261,14 +264,13 @@ export default function Dashboard() {
         </div>
 
         <main className="mx-auto w-full max-w-[1600px] space-y-8 px-5 py-7 md:px-8 xl:px-10">
-
           {error && (
             <div className="flex flex-col gap-4 rounded-2xl border border-red-500/30 bg-red-500/5 p-5 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="font-semibold text-red-500">
                   Dashboard connection failed
                 </p>
-                <p className="mt-1 text-sm text-gray-500">{error}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{error}</p>
               </div>
 
               <button
@@ -281,7 +283,6 @@ export default function Dashboard() {
             </div>
           )}
 
-          {/* Burgundy Hero Banner */}
           <section className="relative isolate min-h-[390px] overflow-hidden rounded-[30px] bg-gradient-to-br from-[#3D0B25] via-[#641C32] to-[#A83E70] p-7 text-white shadow-[0_22px_60px_rgba(100,28,50,0.20)] md:min-h-[420px] md:p-10 xl:p-12">
             <div
               aria-hidden="true"
@@ -295,6 +296,7 @@ export default function Dashboard() {
             />
             <div className="pointer-events-none absolute -right-20 top-[-110px] h-80 w-80 rounded-full border border-white/15" />
             <div className="pointer-events-none absolute right-[28%] top-10 h-48 w-48 rounded-full bg-[#F2A6C5]/20 blur-3xl" />
+
             <div className="relative z-10 max-w-2xl">
               <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs">
                 <Sparkles size={14} />
@@ -329,6 +331,7 @@ export default function Dashboard() {
                 Explore ZUNO
                 <ArrowUpRight size={17} />
               </Link>
+
               <Link
                 href="/projects"
                 className="mt-7 ml-3 inline-flex items-center gap-2 rounded-xl border border-white/60 bg-white/10 px-5 py-3 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/20"
@@ -346,12 +349,13 @@ export default function Dashboard() {
             </div>
           </section>
 
-          {/* Overview */}
           <section>
             <div className="mb-5 flex items-center justify-between">
               <div>
-                <h2 className="text-2xl font-extrabold tracking-tight text-[#30101F]">Your Overview ✨</h2>
-                <p className="mt-1 text-sm text-gray-500">
+                <h2 className="text-2xl font-extrabold tracking-tight text-foreground">
+                  Your Overview ✨
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">
                   Track, connect and grow on ZUNO.
                 </p>
               </div>
@@ -360,7 +364,7 @@ export default function Dashboard() {
                 onClick={fetchDashboard}
                 disabled={loading}
                 title="Refresh dashboard"
-                className="flex items-center gap-2 rounded-xl border border-[#F1C9D9] bg-white px-4 py-2.5 text-xs font-semibold text-[#641C32] shadow-sm transition hover:-translate-y-0.5 hover:shadow-md disabled:opacity-50"
+                className="flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-xs font-semibold text-primary shadow-sm transition hover:-translate-y-0.5 hover:shadow-md disabled:opacity-50"
               >
                 <RefreshCw
                   size={14}
@@ -374,30 +378,33 @@ export default function Dashboard() {
               {stats.map((stat, index) => {
                 const Icon = stat.icon;
                 const cardStyles = [
-                  "from-[#FFF0F6] to-[#FCE1EE]",
-                  "from-[#F5ECFF] to-[#EBDDFF]",
-                  "from-[#FFF3E8] to-[#FFE5D2]",
-                  "from-[#FFEAF3] to-[#FAD8E8]",
-                  "from-[#F1EAFF] to-[#E6D9FF]",
-                  "from-[#FFF0E5] to-[#FFE1CA]",
+                  "from-[#FFF0F6] to-[#FCE1EE] dark:from-[#422638] dark:to-[#30202B]",
+                  "from-[#F5ECFF] to-[#EBDDFF] dark:from-[#392A4B] dark:to-[#292034]",
+                  "from-[#FFF3E8] to-[#FFE5D2] dark:from-[#493327] dark:to-[#33251F]",
+                  "from-[#FFEAF3] to-[#FAD8E8] dark:from-[#482735] dark:to-[#33202A]",
+                  "from-[#F1EAFF] to-[#E6D9FF] dark:from-[#382C4B] dark:to-[#292136]",
+                  "from-[#FFF0E5] to-[#FFE1CA] dark:from-[#493225] dark:to-[#33251D]",
                 ];
 
                 return (
                   <Link
                     key={stat.title}
                     href={stat.href}
-                    className={`group block rounded-[24px] border border-white/90 bg-gradient-to-br ${cardStyles[index]} p-5 shadow-[0_8px_24px_rgba(75,20,48,0.07)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_16px_32px_rgba(75,20,48,0.13)]`}
+                    className={`group block rounded-[24px] border border-border bg-gradient-to-br ${cardStyles[index]} p-5 shadow-[0_8px_24px_rgba(75,20,48,0.07)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_16px_32px_rgba(75,20,48,0.13)]`}
                   >
                     <div className="flex items-center justify-between">
-                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/75 text-[#641C32] shadow-sm">
+                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/75 text-[#641C32] dark:bg-black/20 dark:text-[#F6A9CB] shadow-sm">
                         <Icon size={21} />
                       </div>
-                      <ArrowUpRight size={19} className="text-[#641C32]/65 transition group-hover:-translate-y-1 group-hover:translate-x-1" />
+                      <ArrowUpRight
+                        size={19}
+                        className="text-[#641C32]/65 dark:text-[#F6A9CB]/75 transition group-hover:-translate-y-1 group-hover:translate-x-1"
+                      />
                     </div>
 
                     <p className="mt-6 text-3xl font-bold">{stat.value}</p>
                     <p className="mt-1 font-medium">{stat.title}</p>
-                    <p className="mt-2 text-xs text-gray-500">
+                    <p className="mt-2 text-xs text-muted-foreground">
                       {stat.description}
                     </p>
                   </Link>
@@ -406,20 +413,17 @@ export default function Dashboard() {
             </div>
           </section>
 
-          {/* Notifications and Messages */}
           <section className="grid gap-6 lg:grid-cols-2">
-
-            {/* Recent Notifications */}
-            <div className="rounded-[24px] border border-[#F3D8E4] bg-white/90 p-6 shadow-[0_8px_28px_rgba(75,20,48,0.05)]">
+            <div className="rounded-[24px] border border-border bg-card p-6 shadow-[0_8px_28px_rgba(75,20,48,0.05)]">
               <div className="mb-5 flex items-center justify-between">
                 <div>
                   <h2 className="text-lg font-bold">Recent Notifications</h2>
-                  <p className="mt-1 text-xs text-gray-500">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     Your latest ZUNO updates
                   </p>
                 </div>
 
-                <div className="relative rounded-2xl bg-[#FCE8F1] p-3 text-[#641C32]">
+                <div className="relative rounded-2xl bg-primary/10 p-3 text-primary">
                   <Bell size={20} />
                   {(statistics?.unreadNotifications ?? 0) > 0 && (
                     <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] text-white">
@@ -451,11 +455,11 @@ export default function Dashboard() {
                           )}
                         </div>
 
-                        <p className="mt-1 text-sm text-gray-500">
+                        <p className="mt-1 text-sm text-muted-foreground">
                           {notification.message}
                         </p>
 
-                        <p className="mt-2 text-xs text-gray-400">
+                        <p className="mt-2 text-xs text-muted-foreground">
                           {formatDate(notification.createdAt)}
                           {notification.sender?.name
                             ? ` · ${notification.sender.name}`
@@ -467,25 +471,24 @@ export default function Dashboard() {
                 </div>
               ) : (
                 <div className="py-8 text-center">
-                  <Bell className="mx-auto text-gray-400" size={28} />
-                  <p className="mt-3 text-sm text-gray-500">
+                  <Bell className="mx-auto text-muted-foreground" size={28} />
+                  <p className="mt-3 text-sm text-muted-foreground">
                     No notifications yet.
                   </p>
                 </div>
               )}
             </div>
 
-            {/* Recent Messages */}
-            <div className="rounded-[24px] border border-[#F3D8E4] bg-white/90 p-6 shadow-[0_8px_28px_rgba(75,20,48,0.05)]">
+            <div className="rounded-[24px] border border-border bg-card p-6 shadow-[0_8px_28px_rgba(75,20,48,0.05)]">
               <div className="mb-5 flex items-center justify-between">
                 <div>
                   <h2 className="text-lg font-bold">Recent Messages</h2>
-                  <p className="mt-1 text-xs text-gray-500">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     Your latest conversations
                   </p>
                 </div>
 
-                <div className="rounded-2xl bg-[#F1E8FF] p-3 text-[#641C32]">
+                <div className="rounded-2xl bg-primary/10 p-3 text-primary">
                   <MessageCircle size={20} />
                 </div>
               </div>
@@ -515,11 +518,11 @@ export default function Dashboard() {
                             {contact || "ZUNO Member"}
                           </p>
 
-                          <p className="mt-1 truncate text-sm text-gray-500">
+                          <p className="mt-1 truncate text-sm text-muted-foreground">
                             {message.text}
                           </p>
 
-                          <p className="mt-2 flex items-center gap-1 text-xs text-gray-400">
+                          <p className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
                             <Clock size={12} />
                             {formatDate(message.createdAt)}
                           </p>
@@ -530,11 +533,14 @@ export default function Dashboard() {
                 </div>
               ) : (
                 <div className="py-8 text-center">
-                  <MessageCircle className="mx-auto text-gray-400" size={28} />
-                  <p className="mt-3 text-sm text-gray-500">
+                  <MessageCircle
+                    className="mx-auto text-muted-foreground"
+                    size={28}
+                  />
+                  <p className="mt-3 text-sm text-muted-foreground">
                     No messages yet.
                   </p>
-                  <p className="mt-1 text-xs text-gray-400">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     Start connecting with other students.
                   </p>
                 </div>
@@ -542,16 +548,15 @@ export default function Dashboard() {
             </div>
           </section>
 
-          {/* Explore the Ecosystem */}
           <section>
             <div className="mb-5">
               <h2 className="text-xl font-bold">Explore the ecosystem</h2>
-              <p className="mt-1 text-sm text-gray-500">
+              <p className="mt-1 text-sm text-muted-foreground">
                 Find your next opportunity to discover and create.
               </p>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {quickLinks.map((item) => {
                 const Icon = item.icon;
 
@@ -559,19 +564,19 @@ export default function Dashboard() {
                   <Link
                     key={item.title}
                     href={item.href}
-                    className="block rounded-[24px] border border-[#F3D8E4] bg-white p-6 shadow-[0_8px_24px_rgba(75,20,48,0.05)] transition duration-300 hover:-translate-y-1 hover:border-[#DFA2BB] hover:shadow-lg"
+                    className="block rounded-[24px] border border-border bg-card p-6 shadow-[0_8px_24px_rgba(75,20,48,0.05)] transition duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-lg"
                   >
-                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FCE8F1] text-[#641C32]">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
                       <Icon size={23} />
                     </div>
 
                     <h3 className="mt-5 font-semibold">{item.title}</h3>
 
-                    <p className="mt-2 text-sm text-gray-500">
+                    <p className="mt-2 text-sm text-muted-foreground">
                       {item.description}
                     </p>
 
-                    <div className="mt-5 flex items-center gap-2 text-xs font-bold text-[#8B244B]">
+                    <div className="mt-5 flex items-center gap-2 text-xs font-bold text-primary">
                       EXPLORE NOW
                       <ArrowRight size={15} />
                     </div>
@@ -581,9 +586,8 @@ export default function Dashboard() {
             </div>
           </section>
 
-          {/* Getting Started */}
-          <section className="rounded-[26px] border border-dashed border-[#DFA2BB] bg-gradient-to-r from-[#FFF0F6] via-white to-[#F2EBFF] p-7 text-center md:p-10">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-[#641C32] shadow-sm">
+          <section className="rounded-[26px] border border-dashed border-border bg-gradient-to-r from-[#FFF0F6] via-white to-[#F2EBFF] dark:from-[#30202A] dark:via-[#261B23] dark:to-[#30243A] p-7 text-center md:p-10">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-card text-primary shadow-sm">
               <Plus size={23} />
             </div>
 
@@ -591,17 +595,15 @@ export default function Dashboard() {
               Your journey starts with an idea.
             </h2>
 
-            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-gray-500">
+            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
               Publish projects, discover collaborators and showcase your
               achievements as the ZUNO ecosystem grows.
             </p>
           </section>
 
-          {/* Footer */}
-          <footer className="border-t border-[#F1DCE5] py-6 text-center text-xs text-[#8B7180]">
+          <footer className="border-t border-border py-6 text-center text-xs text-muted-foreground">
             ZUNO © 2026 · DISCOVER. CONNECT. BUILD. GROW.
           </footer>
-
         </main>
       </div>
     </div>

@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Sidebar from "@/components/sidebar";
 import Topbar from "@/components/topbar";
 import {
@@ -14,14 +14,447 @@ import {
   GraduationCap,
   ArrowUpRight,
   Network as NetworkIcon,
+  Send,
+  Check,
+  X,
+  UserMinus,
+  RefreshCw,
+  AlertCircle
 } from "lucide-react";
 
 type Tab = "discover" | "connections" | "requests";
+
+type Student = {
+  _id: string;
+  name?: string;
+  university?: string;
+  universityId?: string;
+  course?: string;
+  year?: string;
+  bio?: string;
+  skills?: string[];
+  interests?: string[];
+  profileImage?: string;
+  connection?: {
+    status: string;
+    direction: "sent" | "received";
+  } | null;
+};
+
+type ConnectionItem = {
+  connectionId: string;
+  student: Student;
+  connectedAt?: string;
+};
+
+type RequestItem = {
+  connectionId: string;
+  student: Student;
+  createdAt?: string;
+};
+
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001";
 
 export default function NetworkPage() {
   const [activeTab, setActiveTab] = useState<Tab>("discover");
   const [search, setSearch] = useState("");
   const [menuOpen, setMenuOpen] = useState(true);
+
+  const [students, setStudents] = useState<Student[]>([]);
+  const [connections, setConnections] = useState<ConnectionItem[]>([]);
+  const [receivedRequests, setReceivedRequests] = useState<RequestItem[]>([]);
+  const [sentRequests, setSentRequests] = useState<RequestItem[]>([]);
+
+  const [loading, setLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+
+  const [pagination, setPagination] = useState({
+    total: 0,
+    page: 1,
+    limit: 12,
+    totalPages: 0
+  });
+
+  const fetchAPI = useCallback(async (endpoint: string, options: RequestInit = {}) => {
+    const response = await fetch(`${API_URL}/api/discovery${endpoint}`, {
+      ...options,
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        ...options.headers
+      },
+      cache: "no-store"
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || "Something went wrong");
+    }
+
+    return data;
+  }, []);
+
+  const loadStudents = useCallback(async (page = 1) => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const params = new URLSearchParams({
+        search: search.trim(),
+        page: String(page),
+        limit: "12"
+      });
+
+      const data = await fetchAPI(`/?${params.toString()}`);
+
+      setStudents(Array.isArray(data.students) ? data.students : []);
+      setPagination(
+        data.pagination || {
+          total: 0,
+          page: 1,
+          limit: 12,
+          totalPages: 0
+        }
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to load students"
+      );
+      setStudents([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchAPI, search]);
+
+  const loadConnections = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const data = await fetchAPI("/connections");
+      setConnections(Array.isArray(data.connections) ? data.connections : []);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to load connections"
+      );
+      setConnections([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchAPI]);
+
+  const loadRequests = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const data = await fetchAPI("/requests");
+
+      setReceivedRequests(
+        Array.isArray(data.received) ? data.received : []
+      );
+
+      setSentRequests(
+        Array.isArray(data.sent) ? data.sent : []
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to load requests"
+      );
+      setReceivedRequests([]);
+      setSentRequests([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchAPI]);
+
+  const refreshCurrentTab = useCallback(async () => {
+    if (activeTab === "discover") {
+      await loadStudents(pagination.page);
+    } else if (activeTab === "connections") {
+      await loadConnections();
+    } else {
+      await loadRequests();
+    }
+  }, [
+    activeTab,
+    pagination.page,
+    loadStudents,
+    loadConnections,
+    loadRequests
+  ]);
+
+  useEffect(() => {
+    if (activeTab === "discover") {
+      const timer = setTimeout(() => {
+        loadStudents(1);
+      }, 350);
+
+      return () => clearTimeout(timer);
+    }
+
+    if (activeTab === "connections") {
+      loadConnections();
+    }
+
+    if (activeTab === "requests") {
+      loadRequests();
+    }
+  }, [
+    activeTab,
+    search,
+    loadStudents,
+    loadConnections,
+    loadRequests
+  ]);
+
+  const performAction = async (
+    actionKey: string,
+    endpoint: string,
+    method: string,
+    body?: object
+  ) => {
+    setActionLoading(actionKey);
+    setError("");
+    setSuccessMessage("");
+
+    try {
+      const data = await fetchAPI(endpoint, {
+        method,
+        ...(body ? { body: JSON.stringify(body) } : {})
+      });
+
+      setSuccessMessage(data.message || "Action completed successfully");
+
+      await refreshCurrentTab();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to complete action"
+      );
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const sendRequest = (studentId: string) => {
+    performAction(
+      studentId,
+      `/connect/${studentId}`,
+      "POST"
+    );
+  };
+
+  const respondToRequest = (
+    connectionId: string,
+    action: "accept" | "reject"
+  ) => {
+    performAction(
+      connectionId,
+      `/requests/${connectionId}`,
+      "PATCH",
+      { action }
+    );
+  };
+
+  const cancelRequest = (connectionId: string) => {
+    performAction(
+      connectionId,
+      `/requests/${connectionId}`,
+      "DELETE"
+    );
+  };
+
+  const removeConnection = (connectionId: string) => {
+    performAction(
+      connectionId,
+      `/connections/${connectionId}`,
+      "DELETE"
+    );
+  };
+
+  const renderStudentCard = (
+    student: Student,
+    mode: "discover" | "connection" | "received" | "sent",
+    connectionId?: string
+  ) => {
+    const name = student.name || "ZUNO Member";
+    const initials = name
+      .split(" ")
+      .filter(Boolean)
+      .map(part => part[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase();
+
+    return (
+      <article
+        key={connectionId || student._id}
+        className="rounded-2xl border border-border bg-card p-5 transition hover:border-[#9B526B]/50 hover:shadow-md"
+      >
+        <div className="flex items-start gap-4">
+          {student.profileImage ? (
+            <img
+              src={student.profileImage}
+              alt={name}
+              className="h-14 w-14 rounded-2xl object-cover"
+            />
+          ) : (
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#641C32] text-lg font-bold text-white">
+              {initials || "Z"}
+            </div>
+          )}
+
+          <div className="min-w-0 flex-1">
+            <h3 className="truncate font-bold">{name}</h3>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {student.course || "Student"}
+              {student.year ? ` · ${student.year}` : ""}
+            </p>
+            {student.university && (
+              <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                <GraduationCap size={14} />
+                <span className="truncate">{student.university}</span>
+              </p>
+            )}
+          </div>
+        </div>
+
+        {student.bio && (
+          <p className="mt-4 line-clamp-2 text-sm leading-6 text-muted-foreground">
+            {student.bio}
+          </p>
+        )}
+
+        {student.skills && student.skills.length > 0 && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {student.skills.slice(0, 4).map(skill => (
+              <span
+                key={skill}
+                className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground"
+              >
+                {skill}
+              </span>
+            ))}
+          </div>
+        )}
+
+        <div className="mt-5 border-t border-border pt-4">
+          {mode === "discover" && (
+            <>
+              {!student.connection && (
+                <button
+                  type="button"
+                  disabled={actionLoading === student._id}
+                  onClick={() => sendRequest(student._id)}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#641C32] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#7B2A45] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <UserRoundPlus size={16} />
+                  {actionLoading === student._id
+                    ? "Sending..."
+                    : "Connect"}
+                </button>
+              )}
+
+              {student.connection?.status === "pending" &&
+                student.connection.direction === "sent" && (
+                  <div className="flex items-center justify-center gap-2 rounded-xl bg-muted px-4 py-2.5 text-sm font-semibold text-muted-foreground">
+                    <Clock3 size={16} />
+                    Request sent
+                  </div>
+                )}
+
+              {student.connection?.status === "pending" &&
+                student.connection.direction === "received" && (
+                  <div className="flex items-center justify-center gap-2 rounded-xl bg-muted px-4 py-2.5 text-sm font-semibold text-muted-foreground">
+                    <UserCheck size={16} />
+                    Request received
+                  </div>
+                )}
+
+              {student.connection?.status === "accepted" && (
+                <div className="flex items-center justify-center gap-2 rounded-xl bg-muted px-4 py-2.5 text-sm font-semibold text-muted-foreground">
+                  <Check size={16} />
+                  Connected
+                </div>
+              )}
+            </>
+          )}
+
+          {mode === "connection" && connectionId && (
+            <button
+              type="button"
+              disabled={actionLoading === connectionId}
+              onClick={() => removeConnection(connectionId)}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-muted-foreground transition hover:border-red-300 hover:text-red-600 disabled:opacity-60"
+            >
+              <UserMinus size={16} />
+              {actionLoading === connectionId
+                ? "Removing..."
+                : "Remove connection"}
+            </button>
+          )}
+
+          {mode === "received" && connectionId && (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={actionLoading === connectionId}
+                onClick={() => respondToRequest(connectionId, "accept")}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#641C32] px-3 py-2.5 text-sm font-semibold text-white transition hover:bg-[#7B2A45] disabled:opacity-60"
+              >
+                <Check size={16} />
+                Accept
+              </button>
+
+              <button
+                type="button"
+                disabled={actionLoading === connectionId}
+                onClick={() => respondToRequest(connectionId, "reject")}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-border px-3 py-2.5 text-sm font-semibold text-muted-foreground transition hover:text-red-600 disabled:opacity-60"
+              >
+                <X size={16} />
+                Reject
+              </button>
+            </div>
+          )}
+
+          {mode === "sent" && connectionId && (
+            <button
+              type="button"
+              disabled={actionLoading === connectionId}
+              onClick={() => cancelRequest(connectionId)}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-muted-foreground transition hover:text-red-600 disabled:opacity-60"
+            >
+              <X size={16} />
+              {actionLoading === connectionId
+                ? "Cancelling..."
+                : "Cancel request"}
+            </button>
+          )}
+        </div>
+      </article>
+    );
+  };
+
+  const renderEmptyState = (
+    icon: React.ReactNode,
+    title: string,
+    description: string
+  ) => (
+    <div className="rounded-2xl border border-dashed border-border bg-card px-6 py-16 text-center">
+      <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-muted">
+        {icon}
+      </div>
+      <h3 className="mt-5 text-xl font-bold">{title}</h3>
+      <p className="mx-auto mt-3 max-w-lg text-sm leading-7 text-muted-foreground">
+        {description}
+      </p>
+    </div>
+  );
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-background text-foreground">
@@ -32,7 +465,7 @@ export default function NetworkPage() {
       >
         <Sidebar
           menuOpen={menuOpen}
-          onMenuToggle={() => setMenuOpen((previous) => !previous)}
+          onMenuToggle={() => setMenuOpen(previous => !previous)}
         />
       </aside>
 
@@ -98,7 +531,7 @@ export default function NetworkPage() {
                   setActiveTab("discover");
                   document.getElementById("network-directory")?.scrollIntoView({
                     behavior: "smooth",
-                    block: "start",
+                    block: "start"
                   });
                 }}
                 className="mt-6 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-[#641C32] transition hover:bg-[#F8F3F4]"
@@ -115,22 +548,10 @@ export default function NetworkPage() {
           <section id="network-directory" className="scroll-mt-24">
             <div className="mb-6 flex flex-wrap gap-2 border-b border-border pb-4">
               {[
-                {
-                  key: "discover" as Tab,
-                  label: "Discover People",
-                  icon: Search,
-                },
-                {
-                  key: "connections" as Tab,
-                  label: "My Network",
-                  icon: UserCheck,
-                },
-                {
-                  key: "requests" as Tab,
-                  label: "Requests",
-                  icon: Clock3,
-                },
-              ].map((tab) => {
+                { key: "discover" as Tab, label: "Discover People", icon: Search },
+                { key: "connections" as Tab, label: "My Network", icon: UserCheck },
+                { key: "requests" as Tab, label: "Requests", icon: Clock3 }
+              ].map(tab => {
                 const Icon = tab.icon;
 
                 return (
@@ -146,87 +567,194 @@ export default function NetworkPage() {
                   >
                     <Icon size={16} />
                     {tab.label}
+                    {tab.key === "requests" && receivedRequests.length > 0 && (
+                      <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs">
+                        {receivedRequests.length}
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </div>
 
+            {error && (
+              <div className="mb-5 flex items-start gap-3 rounded-xl border border-red-300/50 bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950/20 dark:text-red-300">
+                <AlertCircle size={18} className="mt-0.5 shrink-0" />
+                <p>{error}</p>
+              </div>
+            )}
+
+            {successMessage && (
+              <div className="mb-5 rounded-xl border border-green-300/50 bg-green-50 p-4 text-sm text-green-700 dark:bg-green-950/20 dark:text-green-300">
+                {successMessage}
+              </div>
+            )}
+
+            <div className="mb-5 flex justify-end">
+              <button
+                type="button"
+                onClick={refreshCurrentTab}
+                disabled={loading}
+                className="inline-flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-sm font-semibold text-muted-foreground transition hover:bg-muted disabled:opacity-60"
+              >
+                <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
+                Refresh
+              </button>
+            </div>
+
             {activeTab === "discover" && (
               <>
                 <label className="mb-6 flex items-center gap-3 rounded-xl border border-border bg-card px-4">
-                  <Search
-                    size={18}
-                    className="shrink-0 text-muted-foreground"
-                  />
+                  <Search size={18} className="shrink-0 text-muted-foreground" />
                   <input
                     type="search"
                     value={search}
-                    onChange={(event) => setSearch(event.target.value)}
+                    onChange={event => setSearch(event.target.value)}
                     placeholder="Search ZUNO members by name, university or skills..."
                     className="h-12 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
                   />
                 </label>
 
-                <div className="rounded-2xl border border-dashed border-border bg-card px-6 py-16 text-center">
-                  <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-muted">
-                    <NetworkIcon
-                      size={30}
-                      className="text-muted-foreground"
-                    />
+                {loading ? (
+                  <div className="py-16 text-center text-sm text-muted-foreground">
+                    Loading ZUNO members...
                   </div>
+                ) : students.length > 0 ? (
+                  <>
+                    <div className="mb-4 flex items-center justify-between">
+                      <p className="text-sm text-muted-foreground">
+                        {pagination.total} member{pagination.total === 1 ? "" : "s"} found
+                      </p>
+                    </div>
 
-                  <h3 className="mt-5 text-xl font-bold">
-                    Your ZUNO network starts here
-                  </h3>
+                    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                      {students.map(student =>
+                        renderStudentCard(student, "discover")
+                      )}
+                    </div>
 
-                  <p className="mx-auto mt-3 max-w-lg text-sm leading-7 text-muted-foreground">
-                    {search.trim()
-                      ? "Member search will be available when registered ZUNO accounts are connected."
-                      : "There are no members to display yet. As people register on ZUNO, their profiles will appear here so you can discover and connect with them."}
-                  </p>
+                    {pagination.totalPages > 1 && (
+                      <div className="mt-8 flex items-center justify-center gap-4">
+                        <button
+                          type="button"
+                          disabled={pagination.page <= 1}
+                          onClick={() => loadStudents(pagination.page - 1)}
+                          className="rounded-xl border border-border px-4 py-2 text-sm font-semibold disabled:opacity-40"
+                        >
+                          Previous
+                        </button>
 
-                  <div className="mt-6 inline-flex items-center gap-2 rounded-full bg-muted px-4 py-2 text-xs font-medium text-muted-foreground">
-                    <UserRoundPlus size={15} />
-                    Waiting for ZUNO members
-                  </div>
-                </div>
+                        <span className="text-sm text-muted-foreground">
+                          Page {pagination.page} of {pagination.totalPages}
+                        </span>
+
+                        <button
+                          type="button"
+                          disabled={pagination.page >= pagination.totalPages}
+                          onClick={() => loadStudents(pagination.page + 1)}
+                          className="rounded-xl border border-border px-4 py-2 text-sm font-semibold disabled:opacity-40"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  renderEmptyState(
+                    <NetworkIcon size={30} className="text-muted-foreground" />,
+                    "No members found",
+                    search.trim()
+                      ? "No ZUNO members match your search. Try another name, university or skill."
+                      : "There are no other registered student accounts to display yet. As students join ZUNO, their profiles will appear here."
+                  )
+                )}
               </>
             )}
 
             {activeTab === "connections" && (
-              <div className="rounded-2xl border border-dashed border-border bg-card px-6 py-16 text-center">
-                <UserCheck
-                  size={34}
-                  className="mx-auto text-muted-foreground"
-                />
-
-                <h3 className="mt-5 text-xl font-bold">
-                  Your connections will appear here
-                </h3>
-
-                <p className="mx-auto mt-3 max-w-md text-sm leading-7 text-muted-foreground">
-                  Once you connect with registered ZUNO members,
-                  you can find and manage your network here.
-                </p>
-              </div>
+              loading ? (
+                <div className="py-16 text-center text-sm text-muted-foreground">
+                  Loading your network...
+                </div>
+              ) : connections.length > 0 ? (
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {connections.map(item =>
+                    renderStudentCard(
+                      item.student,
+                      "connection",
+                      item.connectionId
+                    )
+                  )}
+                </div>
+              ) : (
+                renderEmptyState(
+                  <UserCheck size={34} className="text-muted-foreground" />,
+                  "Your network starts here",
+                  "You haven't connected with anyone yet. Discover ZUNO members and send connection requests to build your network."
+                )
+              )
             )}
 
             {activeTab === "requests" && (
-              <div className="rounded-2xl border border-dashed border-border bg-card px-6 py-16 text-center">
-                <Clock3
-                  size={34}
-                  className="mx-auto text-muted-foreground"
-                />
+              loading ? (
+                <div className="py-16 text-center text-sm text-muted-foreground">
+                  Loading connection requests...
+                </div>
+              ) : (
+                <div className="space-y-8">
+                  <div>
+                    <div className="mb-4 flex items-center gap-2">
+                      <UserRoundPlus size={19} />
+                      <h3 className="text-lg font-bold">Received requests</h3>
+                      <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold">
+                        {receivedRequests.length}
+                      </span>
+                    </div>
 
-                <h3 className="mt-5 text-xl font-bold">
-                  No connection requests yet
-                </h3>
+                    {receivedRequests.length > 0 ? (
+                      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                        {receivedRequests.map(item =>
+                          renderStudentCard(
+                            item.student,
+                            "received",
+                            item.connectionId
+                          )
+                        )}
+                      </div>
+                    ) : (
+                      <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+                        No incoming connection requests.
+                      </p>
+                    )}
+                  </div>
 
-                <p className="mx-auto mt-3 max-w-md text-sm leading-7 text-muted-foreground">
-                  Connection requests from registered ZUNO members
-                  will appear here.
-                </p>
-              </div>
+                  <div>
+                    <div className="mb-4 flex items-center gap-2">
+                      <Send size={19} />
+                      <h3 className="text-lg font-bold">Sent requests</h3>
+                      <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold">
+                        {sentRequests.length}
+                      </span>
+                    </div>
+
+                    {sentRequests.length > 0 ? (
+                      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                        {sentRequests.map(item =>
+                          renderStudentCard(
+                            item.student,
+                            "sent",
+                            item.connectionId
+                          )
+                        )}
+                      </div>
+                    ) : (
+                      <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+                      You haven&apos;t sent any connection requests.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )
             )}
           </section>
 

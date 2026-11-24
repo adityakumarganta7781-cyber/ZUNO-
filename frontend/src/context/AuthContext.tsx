@@ -41,11 +41,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
 
   const refreshUser = async () => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+
     try {
       const response = await fetch(`${API_URL}/api/auth/me`, {
         method: "GET",
         credentials: "include",
-        cache: "no-store"
+        cache: "no-store",
+        signal: controller.signal
       });
 
       const data = await response.json();
@@ -55,10 +59,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      setUser(data.user);
-    } catch {
+      setUser(data.user || null);
+    } catch (error) {
+      console.error("Authentication check failed:", error);
       setUser(null);
     } finally {
+      clearTimeout(timeout);
       setLoading(false);
     }
   };

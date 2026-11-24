@@ -84,6 +84,103 @@ const emptyForm = {
   website: "",
 };
 
+
+const startupResourceSections = [
+  {
+    heading: "Funding, grants and startup support",
+    description:
+      "Explore funding programs, grants, investor networks and startup support organizations. Check official websites for current application windows.",
+    items: [
+      {
+        name: "Andhra Pradesh Innovation Society",
+        desc: "Check current state startup initiatives, eligibility and application windows through the official portal.",
+        tag: "Andhra Pradesh",
+        url: "https://apit.ap.gov.in/",
+      },
+      {
+        name: "T-Spark · Telangana Innovation Cell",
+        desc: "Explore Telangana startup grants and support for prototypes, talent, research and marketing. Check whether a call is currently open.",
+        tag: "Telangana",
+        url: "https://startup.telangana.gov.in/grants/",
+      },
+      {
+        name: "Startup India Seed Fund Scheme",
+        desc: "The scheme supports eligible startups through approved incubators. Review current guidelines and participating incubators.",
+        tag: "India-wide",
+        url: "https://seedfund.startupindia.gov.in/faq",
+      },
+      {
+        name: "T-Hub",
+        desc: "A startup ecosystem connecting founders with programs, mentors, investors and industry partners.",
+        tag: "Hyderabad",
+        url: "https://www.t-hub.co/startups",
+      },
+      {
+        name: "Hyderabad Angels",
+        desc: "An angel-investor network for startups seeking investment. Review its current application and pitching process.",
+        tag: "Investment network",
+        url: "https://hyderabadangels.in/startups/",
+      },
+    ],
+  },
+  {
+    heading: "Incubators and college innovation centres",
+    description:
+      "Find university-linked incubation centres that support student founders through mentoring, programs and startup development.",
+    items: [
+      {
+        name: "IIT Hyderabad · iTIC",
+        desc: "Explore pre-incubation, incubation and accelerator support, particularly for technology-led ventures.",
+        tag: "Telangana",
+        url: "https://itic.iith.ac.in/about-us",
+      },
+      {
+        name: "IIIT Hyderabad · CIE",
+        desc: "Startup support with a strong focus on deep technology and innovation-led ventures.",
+        tag: "Telangana",
+        url: "https://cie.iiit.ac.in/about/",
+      },
+      {
+        name: "Andhra University · Aa-Hub",
+        desc: "Explore university-linked incubation and entrepreneurship support. Confirm current programs directly with the university.",
+        tag: "Andhra Pradesh",
+        url: "https://www.andhrauniversity.edu.in/",
+      },
+      {
+        name: "SRM University–AP · Hatchlab",
+        desc: "Explore the university's startup and incubation ecosystem and its current opportunities.",
+        tag: "Andhra Pradesh",
+        url: "https://www.srmap.edu.in/",
+      },
+      {
+        name: "Vignan TBI",
+        desc: "A technology business incubator at VFSTR, Vadlamudi, with areas including agriculture, biotechnology, renewable energy and waste management.",
+        tag: "Andhra Pradesh",
+        url: "https://vignan.ac.in/vignantbi/aboutus.php",
+      },
+    ],
+  },
+  {
+    heading: "Startup essentials",
+    description:
+      "Official resources for startup recognition and protecting ideas, inventions and brands.",
+    items: [
+      {
+        name: "DPIIT Startup Recognition",
+        desc: "Review the official eligibility criteria and recognition process before applying.",
+        tag: "Recognition",
+        url: "https://www.startupindia.gov.in/content/sih/en/startupgov/startup_recognition_page.html",
+      },
+      {
+        name: "Startup Intellectual Property Protection",
+        desc: "Learn about support for patents, trademarks and designs under the relevant government initiatives.",
+        tag: "Intellectual property",
+        url: "https://ipindia.gov.in/",
+      },
+    ],
+  },
+];
+
 export default function StartupsPage() {
   const [menuOpen, setMenuOpen] = useState(true);
   const [activeTab, setActiveTab] = useState("Discover Startups");
@@ -245,7 +342,7 @@ export default function StartupsPage() {
       case "Mentorship":
         return "Discover mentors and guidance for your startup journey.";
       case "Funding":
-        return "Explore funding opportunities, incubators and startup programs.";
+        return "Explore college incubators, funding organizations, grants, investors and startup registration resources.";
       default:
         return "Discover innovative ventures and ideas from the ZUNO ecosystem.";
     }
@@ -625,6 +722,57 @@ export default function StartupsPage() {
                   </div>
                 )}
               </>
+            ) : activeTab === "Funding" ? (
+              <div className="space-y-10">
+                {startupResourceSections.map((section) => (
+                  <section key={section.heading}>
+                    <div className="mb-5">
+                      <h3 className="text-xl font-bold">{section.heading}</h3>
+                      <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
+                        {section.description}
+                      </p>
+                    </div>
+
+                    <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+                      {section.items.map((entry) => (
+                        <article
+                          key={entry.name}
+                          className="flex h-full flex-col rounded-2xl border border-border bg-card p-5 transition hover:-translate-y-1 hover:shadow-lg"
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#641C32]/10 text-[#641C32] dark:text-[#D9B8C4]">
+                              <Building2 size={21} />
+                            </div>
+                            <span className="rounded-full bg-[#641C32]/10 px-3 py-1.5 text-xs font-semibold text-[#641C32] dark:text-[#D9B8C4]">
+                              {entry.tag}
+                            </span>
+                          </div>
+
+                          <h4 className="mt-4 text-lg font-bold leading-snug">
+                            {entry.name}
+                          </h4>
+                          <p className="mt-2 flex-1 text-sm leading-6 text-muted-foreground">
+                            {entry.desc}
+                          </p>
+
+                          <a
+                            href={entry.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-5 inline-flex items-center gap-2 border-t border-border pt-4 text-sm font-semibold text-[#641C32] hover:underline dark:text-[#D9B8C4]"
+                          >
+                            Visit Official Website
+                            <ExternalLink size={15} />
+                          </a>
+                        </article>
+                      ))}
+                    </div>
+                  </section>
+                ))}
+                <p className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 text-xs leading-6 text-muted-foreground">
+                  Program availability, eligibility, funding amounts and application deadlines can change. Verify the latest details on each official website before applying.
+                </p>
+              </div>
             ) : (
               <div className="rounded-2xl border border-border bg-card px-6 py-16 text-center">
                 <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#641C32]/10 text-[#641C32] dark:text-[#D9B8C4]">

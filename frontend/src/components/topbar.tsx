@@ -209,7 +209,7 @@ export default function Topbar() {
           Welcome{user?.name ? `, ${user.name.split(" ")[0]}` : " to ZUNO"}
         </h2>
 
-        <p className="text-sm text-gray-500">
+        <p className="text-sm text-muted-foreground">
           Discover. Connect. Build. Grow.
         </p>
       </div>
@@ -261,7 +261,7 @@ export default function Topbar() {
                   Search Results
                 </p>
 
-                <span className="text-xs text-gray-500">
+                <span className="text-xs text-muted-foreground">
                   {searchLoading
                     ? "Searching..."
                     : `${searchResults.length} found`}
@@ -269,7 +269,7 @@ export default function Topbar() {
               </div>
 
               {searchLoading ? (
-                <div className="flex items-center justify-center gap-2 px-4 py-8 text-sm text-gray-500">
+                <div className="flex items-center justify-center gap-2 px-4 py-8 text-sm text-muted-foreground">
                   <Loader2 size={18} className="animate-spin" />
                   Searching ZUNO...
                 </div>
@@ -295,7 +295,7 @@ export default function Topbar() {
                             {result.title}
                           </p>
 
-                          <p className="truncate text-xs text-gray-500">
+                          <p className="truncate text-xs text-muted-foreground">
                             {categoryLabels[result.type] || result.type}
                             {result.description
                               ? ` · ${result.description}`
@@ -310,14 +310,14 @@ export default function Topbar() {
                 <div className="px-4 py-8 text-center">
                   <Search
                     size={25}
-                    className="mx-auto mb-2 text-gray-400"
+                    className="mx-auto mb-2 text-muted-foreground"
                   />
 
                   <p className="text-sm font-medium">
                     No results found
                   </p>
 
-                  <p className="mt-1 text-xs text-gray-500">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     Try another keyword.
                   </p>
                 </div>
@@ -366,7 +366,7 @@ export default function Topbar() {
                 </button>
               </div>
 
-              <p className="text-sm text-gray-500">
+              <p className="text-sm text-muted-foreground">
                 Your latest ZUNO notifications will appear here.
               </p>
             </div>
@@ -410,7 +410,7 @@ export default function Topbar() {
                   {displayName}
                 </p>
 
-                <p className="mt-1 truncate text-xs text-gray-500">
+                <p className="mt-1 truncate text-xs text-muted-foreground">
                   {user?.email || "ZUNO Student"}
                 </p>
 
