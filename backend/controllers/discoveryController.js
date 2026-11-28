@@ -1,4 +1,22 @@
 
+const User = require("../models/User");
+const Connection = require("../models/Connection");
+
+const publicFields = [
+  "name",
+  "university",
+  "course",
+  "year",
+  "skills",
+  "interests",
+  "profilePicture",
+  "bio"
+].join(" ");
+
+const escapeRegex = (value) => {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+};
+
 exports.discoverStudents = async (req, res) => {
   try {
     const {
@@ -35,10 +53,7 @@ exports.discoverStudents = async (req, res) => {
     };
 
     if (search.trim()) {
-      const pattern = new RegExp(
-        escapeRegex(search.trim()),
-        "i"
-      );
+      const pattern = new RegExp(escapeRegex(search.trim()), "i");
 
       filter.$or = [
         { name: pattern },

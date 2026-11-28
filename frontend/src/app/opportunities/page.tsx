@@ -122,7 +122,7 @@ export default function OpportunitiesPage() {
   const [deadline, setDeadline] = useState("Any Deadline");
   const [showFilters, setShowFilters] = useState(false);
   const [showCategories, setShowCategories] = useState(true);
-  const [menuOpen, setMenuOpen] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const filteredCategories = useMemo(() => {
     return categories.filter(
@@ -151,16 +151,20 @@ export default function OpportunitiesPage() {
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-background text-foreground">
-      <aside
-        className={`fixed inset-y-0 left-0 z-50 hidden md:block transition-[width] duration-300 ease-in-out ${
-          menuOpen ? "w-64" : "w-[76px]"
-        }`}
-      >
-        <Sidebar
-          menuOpen={menuOpen}
-          onMenuToggle={() => setMenuOpen((previous) => !previous)}
-        />
-      </aside>
+      
+<aside
+  onMouseEnter={() => setMenuOpen(true)}
+  onMouseLeave={() => setMenuOpen(false)}
+  className={`fixed inset-y-0 left-0 z-50 hidden transition-[width] duration-300 ease-in-out md:block ${
+    menuOpen ? "w-64" : "w-[76px]"
+  }`}
+>
+  <Sidebar
+    menuOpen={menuOpen}
+    onMenuToggle={() => setMenuOpen((previous) => !previous)}
+  />
+</aside>
+
 
       <div
         className={`min-h-screen w-full transition-[margin-left,width] duration-300 ease-in-out ${

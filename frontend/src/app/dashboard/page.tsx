@@ -240,7 +240,11 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen w-full bg-background text-foreground transition-colors duration-200">
+
+      {/* Sidebar */}
       <aside
+        onMouseEnter={() => setMenuOpen(true)}
+        onMouseLeave={() => setMenuOpen(false)}
         className={`fixed inset-y-0 left-0 z-50 hidden md:block transition-[width] duration-300 ease-in-out ${
           menuOpen ? "w-64" : "w-[76px]"
         }`}
@@ -251,6 +255,7 @@ export default function Dashboard() {
         />
       </aside>
 
+      {/* Main Content */}
       <div
         className="min-h-screen w-full transition-[margin-left,width] duration-300 ease-in-out"
         style={{
@@ -264,6 +269,7 @@ export default function Dashboard() {
         </div>
 
         <main className="mx-auto w-full max-w-[1600px] space-y-8 px-5 py-7 md:px-8 xl:px-10">
+
           {error && (
             <div className="flex flex-col gap-4 rounded-2xl border border-red-500/30 bg-red-500/5 p-5 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -283,6 +289,7 @@ export default function Dashboard() {
             </div>
           )}
 
+          {/* Hero Section */}
           <section className="relative isolate min-h-[390px] overflow-hidden rounded-[30px] bg-gradient-to-br from-[#3D0B25] via-[#641C32] to-[#A83E70] p-7 text-white shadow-[0_22px_60px_rgba(100,28,50,0.20)] md:min-h-[420px] md:p-10 xl:p-12">
             <div
               aria-hidden="true"
@@ -294,6 +301,7 @@ export default function Dashboard() {
                 backgroundSize: "cover",
               }}
             />
+
             <div className="pointer-events-none absolute -right-20 top-[-110px] h-80 w-80 rounded-full border border-white/15" />
             <div className="pointer-events-none absolute right-[28%] top-10 h-48 w-48 rounded-full bg-[#F2A6C5]/20 blur-3xl" />
 
@@ -349,6 +357,7 @@ export default function Dashboard() {
             </div>
           </section>
 
+          {/* Overview */}
           <section>
             <div className="mb-5 flex items-center justify-between">
               <div>
@@ -413,6 +422,7 @@ export default function Dashboard() {
             </div>
           </section>
 
+          {/* Notifications and Messages */}
           <section className="grid gap-6 lg:grid-cols-2">
             <div className="rounded-[24px] border border-border bg-card p-6 shadow-[0_8px_28px_rgba(75,20,48,0.05)]">
               <div className="mb-5 flex items-center justify-between">
@@ -548,6 +558,7 @@ export default function Dashboard() {
             </div>
           </section>
 
+          {/* Explore Ecosystem */}
           <section>
             <div className="mb-5">
               <h2 className="text-xl font-bold">Explore the ecosystem</h2>
@@ -586,6 +597,7 @@ export default function Dashboard() {
             </div>
           </section>
 
+          {/* Final CTA */}
           <section className="rounded-[26px] border border-dashed border-border bg-gradient-to-r from-[#FFF0F6] via-white to-[#F2EBFF] dark:from-[#30202A] dark:via-[#261B23] dark:to-[#30243A] p-7 text-center md:p-10">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-card text-primary shadow-sm">
               <Plus size={23} />

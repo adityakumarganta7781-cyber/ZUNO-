@@ -2,6 +2,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Sidebar from "@/components/sidebar";
+import Topbar from "@/components/topbar";
 
 type Resource = {
   id: string;
@@ -30,6 +32,7 @@ export default function KnowledgeHubPage() {
   const [category, setCategory] = useState("All");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     const loadResources = async () => {
@@ -78,6 +81,7 @@ export default function KnowledgeHubPage() {
         setResources(formattedResources);
       } catch (err) {
         console.error("Knowledge Hub API error:", err);
+
         setError(
           err instanceof Error
             ? err.message
@@ -109,115 +113,188 @@ export default function KnowledgeHubPage() {
   }, [resources, search, category]);
 
   return (
-    <main className="min-h-screen bg-[#fbf7f8] px-5 py-10 text-[#351321]">
-      <div className="mx-auto max-w-6xl">
-        <nav className="mb-8 flex items-center justify-between">
-          <a href="/" className="text-xl font-bold text-[#7a1f43]">
-            Zuno
-          </a>
-          <span className="text-sm text-[#765866]">Knowledge Hub</span>
-        </nav>
-
-        <header className="mb-8 rounded-2xl bg-gradient-to-r from-[#641632] to-[#8d3154] p-8 text-white">
-          <p className="mb-2 text-sm font-semibold uppercase tracking-wider">
-            Student resources
-          </p>
-          <h1 className="text-3xl font-bold">
-            Learn something useful today.
-          </h1>
-          <p className="mt-3 max-w-2xl text-white/90">
-            Friendly guides and practical tips to help you study, build skills,
-            and feel more confident at school.
-          </p>
-        </header>
-
-        <label htmlFor="resource-search" className="sr-only">
-          Search learning resources
-        </label>
-
-        <input
-          id="resource-search"
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search topics, skills, or questions..."
-          className="mb-4 w-full rounded-xl border border-[#eadde2] bg-white px-4 py-3 outline-none focus:border-[#7a1f43] focus:ring-2 focus:ring-[#eadde2]"
+    <div className="relative min-h-screen w-full overflow-x-hidden bg-background text-foreground">
+      <aside
+        onMouseEnter={() => setMenuOpen(true)}
+        onMouseLeave={() => setMenuOpen(false)}
+        className={`fixed inset-y-0 left-0 z-50 hidden md:block transition-[width] duration-300 ease-in-out ${
+          menuOpen ? "w-64" : "w-[76px]"
+        }`}
+      >
+        <Sidebar
+          menuOpen={menuOpen}
+          onMenuToggle={() =>
+            setMenuOpen((previous) => !previous)
+          }
         />
+      </aside>
 
-        <div className="mb-6 flex flex-wrap gap-2" aria-label="Filter by topic">
-          {categories.map((item) => (
-            <button
-              key={item}
-              type="button"
-              onClick={() => setCategory(item)}
-              aria-pressed={category === item}
-              className={
-                category === item
-                  ? "rounded-full bg-[#7a1f43] px-4 py-2 text-sm font-medium text-white"
-                  : "rounded-full border border-[#eadde2] bg-white px-4 py-2 text-sm font-medium text-[#765866] hover:bg-[#f6e9ee]"
-              }
+      <div
+        className={`relative min-h-screen w-full transition-[margin-left,width] duration-300 ease-in-out ${
+          menuOpen
+            ? "md:ml-64 md:w-[calc(100%-16rem)]"
+            : "md:ml-[76px] md:w-[calc(100%-76px)]"
+        }`}
+      >
+        <div className="sticky top-0 z-40 w-full">
+          <Topbar />
+        </div>
+
+        <main className="min-h-screen bg-background px-5 py-10 text-foreground">
+          <div className="mx-auto max-w-6xl">
+
+            {/* Header */}
+            <header className="mb-8 rounded-2xl bg-gradient-to-r from-[#641632] to-[#8d3154] p-8 text-white shadow-sm">
+              <p className="mb-2 text-sm font-semibold uppercase tracking-wider text-white/80">
+                Student resources
+              </p>
+
+              <h1 className="text-3xl font-bold">
+                Learn something useful today.
+              </h1>
+
+              <p className="mt-3 max-w-2xl text-sm leading-7 text-white/90">
+                Friendly guides and practical tips to help you study, build
+                skills, and feel more confident at school.
+              </p>
+            </header>
+
+            {/* Search */}
+            <label htmlFor="resource-search" className="sr-only">
+              Search learning resources
+            </label>
+
+            <input
+              id="resource-search"
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search topics, skills, or questions..."
+              className="mb-4 w-full rounded-xl border border-border bg-card px-4 py-3 text-foreground placeholder:text-muted-foreground outline-none transition focus:border-[#7a1f43] focus:ring-2 focus:ring-[#7a1f43]/20"
+            />
+
+            {/* Category filters */}
+            <div
+              className="mb-6 flex flex-wrap gap-2"
+              aria-label="Filter by topic"
             >
-              {item}
-            </button>
-          ))}
-        </div>
-
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-xl font-semibold">Explore resources</h2>
-          <span className="text-sm text-[#765866]" aria-live="polite">
-            {filteredResources.length} guides
-          </span>
-        </div>
-
-        {loading && (
-          <p className="text-[#765866]">Loading guides...</p>
-        )}
-
-        {error && (
-          <p role="alert" className="text-red-700">
-            {error}
-          </p>
-        )}
-
-        {!loading && !error && filteredResources.length > 0 && (
-          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredResources.map((resource) => (
-              <article
-                key={resource.id}
-                className="rounded-2xl border border-[#eadde2] bg-white p-5"
-              >
-                <div className="mb-4 flex items-center justify-between gap-2">
-                  <span className="rounded-full bg-[#f6e9ee] px-3 py-1 text-xs font-semibold text-[#7a1f43]">
-                    {resource.category}
-                  </span>
-                  <span className="text-xs text-[#765866]">
-                    {resource.readTime}
-                  </span>
-                </div>
-
-                <h3 className="font-semibold">{resource.title}</h3>
-
-                <p className="mt-2 text-sm leading-6 text-[#765866]">
-                  {resource.description}
-                </p>
-
+              {categories.map((item) => (
                 <button
+                  key={item}
                   type="button"
-                  className="mt-5 font-semibold text-[#7a1f43] hover:text-[#641632]"
+                  onClick={() => setCategory(item)}
+                  aria-pressed={category === item}
+                  className={
+                    category === item
+                      ? "rounded-full bg-[#7a1f43] px-4 py-2 text-sm font-medium text-white transition"
+                      : "rounded-full border border-border bg-card px-4 py-2 text-sm font-medium text-muted-foreground transition hover:border-[#7a1f43]/40 hover:bg-muted hover:text-foreground"
+                  }
                 >
-                  Read guide →
+                  {item}
                 </button>
-              </article>
-            ))}
-          </section>
-        )}
+              ))}
+            </div>
 
-        {!loading && !error && filteredResources.length === 0 && (
-          <p className="rounded-xl border border-dashed border-[#eadde2] p-8 text-center text-[#765866]">
-            No guides found. Try another search or topic.
-          </p>
-        )}
+            {/* Resource heading */}
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h2 className="text-xl font-semibold text-foreground">
+                Explore resources
+              </h2>
+
+              <span
+                className="text-sm text-muted-foreground"
+                aria-live="polite"
+              >
+                {filteredResources.length} guides
+              </span>
+            </div>
+
+            {/* Loading */}
+            {loading && (
+              <div className="rounded-xl border border-border bg-card p-6 text-center">
+                <p className="text-sm text-muted-foreground">
+                  Loading guides...
+                </p>
+              </div>
+            )}
+
+            {/* Error */}
+            {error && (
+              <p
+                role="alert"
+                className="rounded-xl border border-red-500/30 bg-red-500/5 p-4 text-sm text-red-500"
+              >
+                {error}
+              </p>
+            )}
+
+            {/* Resources */}
+            {!loading &&
+              !error &&
+              filteredResources.length > 0 && (
+                <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {filteredResources.map((resource) => (
+                    <article
+                      key={resource.id}
+                      className="rounded-2xl border border-border bg-card p-5 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-[#7a1f43]/40 hover:shadow-md"
+                    >
+                      <div className="mb-4 flex items-center justify-between gap-2">
+                        <span className="rounded-full bg-[#7a1f43]/10 px-3 py-1 text-xs font-semibold text-[#9b4568] dark:text-[#e5a8bf]">
+                          {resource.category}
+                        </span>
+
+                        <span className="text-xs text-muted-foreground">
+                          {resource.readTime}
+                        </span>
+                      </div>
+
+                      <h3 className="font-semibold text-foreground">
+                        {resource.title}
+                      </h3>
+
+                      <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                        {resource.description}
+                      </p>
+
+                      <button
+                        type="button"
+                        className="mt-5 font-semibold text-[#8d3154] transition hover:text-[#641632] dark:text-[#e5a8bf] dark:hover:text-[#f3c4d5]"
+                      >
+                        Read guide →
+                      </button>
+                    </article>
+                  ))}
+                </section>
+              )}
+
+            {/* Empty state */}
+            {!loading &&
+              !error &&
+              filteredResources.length === 0 && (
+                <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
+                  <h3 className="font-semibold text-foreground">
+                    No guides found
+                  </h3>
+
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    Try another search or topic.
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch("");
+                      setCategory("All");
+                    }}
+                    className="mt-4 rounded-lg bg-[#7a1f43] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#641632]"
+                  >
+                    Clear filters
+                  </button>
+                </div>
+              )}
+          </div>
+        </main>
       </div>
-    </main>
+    </div>
   );
 }

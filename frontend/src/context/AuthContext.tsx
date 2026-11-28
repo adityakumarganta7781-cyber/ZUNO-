@@ -13,22 +13,41 @@ import { useRouter } from "next/navigation";
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001";
 
+type Role = "student" | "faculty";
+
 type User = {
   id: string;
+  _id?: string;
   name: string;
   email: string;
   university?: string;
   course?: string;
   year?: string;
-  role?: string;
+  role: Role;
+  phone?: string;
   profileImage?: string;
+};
+
+type RegistrationData = {
+  name: string;
+  email: string;
+  password: string;
+  phone?: string;
+  university: string;
+  course: string;
+  year?: string;
+  role: Role;
 };
 
 type AuthContextType = {
   user: User | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  register: (data: Record<string, string>) => Promise<void>;
+  login: (
+    email: string,
+    password: string,
+    role?: Role
+  ) => Promise<void>;
+  register: (data: RegistrationData) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 };
@@ -39,6 +58,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
+
+  const getDashboard = (role: Role) => {
+    return role === "faculty"
+      ? "/faculty-dashboard"
+      : "/dashboard";
+  };
 
   const refreshUser = async () => {
     const controller = new AbortController();
@@ -54,12 +79,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const data = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || !data.user) {
         setUser(null);
         return;
       }
 
-      setUser(data.user || null);
+      if (!["student", "faculty"].includes(data.user.role)) {
+        setUser(null);
+        return;
+      }
+
+      setUser(data.user);
     } catch (error) {
       console.error("Authentication check failed:", error);
       setUser(null);
@@ -73,14 +103,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refreshUser();
   }, []);
 
-  const login = async (email: string, password: string) => {
+  const login = async (
+    email: string,
+    password: string,
+    role?: Role
+  ) => {
     const response = await fetch(`${API_URL}/api/auth/login`, {
       method: "POST",
       credentials: "include",
       headers: {
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify({
+        email,
+        password,
+        ...(role ? { role } : {})
+      })
     });
 
     const data = await response.json();
@@ -89,18 +127,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw new Error(data.message || "Login failed");
     }
 
+    if (!data.user || !["student", "faculty"].includes(data.user.role)) {
+      throw new Error("Invalid account role.");
+    }
+
     setUser(data.user);
-    router.push("/dashboard");
+    router.replace(getDashboard(data.user.role));
   };
 
-  const register = async (formData: Record<string, string>) => {
+  const register = async (formData: RegistrationData) => {
+    if (!["student", "faculty"].includes(formData.role)) {
+      throw new Error("Please select Student or Faculty.");
+    }
+
+    const normalizedEmail = formData.email.trim().toLowerCase();
+
     const response = await fetch(`${API_URL}/api/auth/register`, {
       method: "POST",
       credentials: "include",
       headers: {
         "Content-Type": "application/json"
       },
-      body: JSON.stringify(formData)
+      body: JSON.stringify({
+        ...formData,
+        email: normalizedEmail,
+        role: formData.role,
+        year: formData.role === "student" ? formData.year : undefined
+      })
     });
 
     const data = await response.json();
@@ -109,8 +162,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw new Error(data.message || "Registration failed");
     }
 
-    setUser(data.user);
-    router.push("/dashboard");
+    router.replace(
+      `/verify-email?email=${encodeURIComponent(
+        data.email || normalizedEmail
+      )}`
+    );
   };
 
   const logout = async () => {

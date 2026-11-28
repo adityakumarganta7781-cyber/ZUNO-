@@ -103,7 +103,7 @@ export default function MarketplacePage() {
 
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [menuOpen, setMenuOpen] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const fetchListings = useCallback(async () => {
     if (!user) {
@@ -375,16 +375,20 @@ export default function MarketplacePage() {
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-background text-foreground">
-      <aside
-        className={`fixed inset-y-0 left-0 z-50 hidden md:block transition-[width] duration-300 ease-in-out ${
-          menuOpen ? "w-64" : "w-[76px]"
-        }`}
-      >
-        <Sidebar
-          menuOpen={menuOpen}
-          onMenuToggle={() => setMenuOpen((previous) => !previous)}
-        />
-      </aside>
+      
+<aside
+  onMouseEnter={() => setMenuOpen(true)}
+  onMouseLeave={() => setMenuOpen(false)}
+  className={`fixed inset-y-0 left-0 z-50 hidden transition-[width] duration-300 ease-in-out md:block ${
+    menuOpen ? "w-64" : "w-[76px]"
+  }`}
+>
+  <Sidebar
+    menuOpen={menuOpen}
+    onMenuToggle={() => setMenuOpen((previous) => !previous)}
+  />
+</aside>
+
 
       <div
         className={`min-h-screen w-full transition-[margin-left,width] duration-300 ease-in-out ${

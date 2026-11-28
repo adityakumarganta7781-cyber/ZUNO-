@@ -180,7 +180,7 @@ export default function DiscoverPage() {
   const [search, setSearch] = useState("");
   const [savedItems, setSavedItems] = useState<number[]>([]);
   const [expandedItem, setExpandedItem] = useState<number | null>(null);
-  const [menuOpen, setMenuOpen] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const filteredOpportunities = useMemo(() => {
     return opportunities.filter((item) => {
@@ -210,16 +210,20 @@ export default function DiscoverPage() {
 
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden bg-background text-foreground">
-      <aside
-        className={`fixed inset-y-0 left-0 z-50 hidden md:block transition-[width] duration-300 ease-in-out ${
-          menuOpen ? "w-64" : "w-[76px]"
-        }`}
-      >
-        <Sidebar
-          menuOpen={menuOpen}
-          onMenuToggle={() => setMenuOpen((previous) => !previous)}
-        />
-      </aside>
+      
+<aside
+  onMouseEnter={() => setMenuOpen(true)}
+  onMouseLeave={() => setMenuOpen(false)}
+  className={`fixed inset-y-0 left-0 z-50 hidden md:block transition-[width] duration-300 ease-in-out ${
+    menuOpen ? "w-64" : "w-[76px]"
+  }`}
+>
+  <Sidebar
+    menuOpen={menuOpen}
+    onMenuToggle={() => setMenuOpen((previous) => !previous)}
+  />
+</aside>
+
 
       <div
         className={`relative min-h-screen w-full transition-[margin-left,width] duration-300 ease-in-out ${

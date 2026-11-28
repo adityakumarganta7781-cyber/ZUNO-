@@ -31,10 +31,21 @@ const sessionSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const otpSchema = new mongoose.Schema(
+  {
+    hash: { type: String, default: "", select: false },
+    expiresAt: { type: Date, default: null },
+    attempts: { type: Number, default: 0 },
+    lastSentAt: { type: Date, default: null }
+  },
+  { _id: false }
+);
+
 const userSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
     username: { type: String, default: "", trim: true, maxlength: 30 },
+
     email: {
       type: String,
       required: true,
@@ -42,14 +53,48 @@ const userSchema = new mongoose.Schema(
       lowercase: true,
       trim: true
     },
-    password: { type: String, required: true, select: false },
+
+    password: {
+      type: String,
+      required: true,
+      select: false
+    },
+
+    phone: {
+      type: String,
+      required: true,
+      trim: true,
+      match: /^\+[1-9]\d{7,14}$/
+    },
+
+    emailVerified: {
+      type: Boolean,
+      default: false
+    },
+
+    emailVerificationOtp: {
+      type: otpSchema,
+      default: () => ({})
+    },
+
+    passwordResetOtp: {
+      type: otpSchema,
+      default: () => ({})
+    },
+
+    passwordChangeOtp: {
+      type: otpSchema,
+      default: () => ({})
+    },
 
     university: { type: String, default: "" },
+
     universityId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "University",
       default: null
     },
+
     course: { type: String, default: "" },
     year: { type: String, default: "" },
     bio: { type: String, default: "", maxlength: 500 },
@@ -72,16 +117,19 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false
     },
+
     twoFactorSecret: {
       type: String,
       default: "",
       select: false
     },
+
     twoFactorPendingSecret: {
       type: String,
       default: "",
       select: false
     },
+
     recoveryCodes: {
       type: [String],
       default: [],
@@ -95,9 +143,12 @@ const userSchema = new mongoose.Schema(
 
     role: {
       type: String,
-      enum: ["student", "admin"],
-      default: "student"
+      enum: ["student", "faculty", "admin"],
+      default: "student",
+      lowercase: true,
+      trim: true
     },
+
     isActive: {
       type: Boolean,
       default: true

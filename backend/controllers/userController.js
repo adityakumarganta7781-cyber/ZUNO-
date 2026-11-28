@@ -1,5 +1,5 @@
-
 const User = require("../models/User");
+const cloudinary = require("../config/cloudinary");
 
 const defaultPreferences = {
   emailNotifications: true,
@@ -20,6 +20,7 @@ const getUserData = (user) => ({
   name: user.name,
   username: user.username,
   email: user.email,
+  phone: user.phone,
   university: user.university,
   course: user.course,
   year: user.year,
@@ -71,22 +72,45 @@ exports.updateProfile = async (req, res) => {
       });
     }
 
-    const allowedFields = [
+    const stringFields = [
       "name",
       "username",
       "university",
       "course",
       "year",
       "bio",
-      "website",
-      "skills",
-      "interests",
-      "profileImage"
+      "website"
     ];
 
-    for (const field of allowedFields) {
+    const maxLengths = {
+      name: 80,
+      username: 30,
+      university: 120,
+      course: 120,
+      year: 40,
+      bio: 500,
+      website: 300
+    };
+
+    for (const field of stringFields) {
       if (req.body[field] !== undefined) {
-        user[field] = req.body[field];
+        if (typeof req.body[field] !== "string") {
+          return res.status(400).json({
+            success: false,
+            message: `Invalid value for ${field}`
+          });
+        }
+
+        const value = req.body[field].trim();
+
+        if (value.length > maxLengths[field]) {
+          return res.status(400).json({
+            success: false,
+            message: `${field} is too long`
+          });
+        }
+
+        user[field] = value;
       }
     }
 
@@ -95,6 +119,34 @@ exports.updateProfile = async (req, res) => {
         success: false,
         message: "Name must contain at least 2 characters"
       });
+    }
+
+    if (req.body.skills !== undefined) {
+      if (
+        !Array.isArray(req.body.skills) ||
+        !req.body.skills.every((item) => typeof item === "string")
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Skills must be an array of text values"
+        });
+      }
+
+      user.skills = req.body.skills;
+    }
+
+    if (req.body.interests !== undefined) {
+      if (
+        !Array.isArray(req.body.interests) ||
+        !req.body.interests.every((item) => typeof item === "string")
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Interests must be an array of text values"
+        });
+      }
+
+      user.interests = req.body.interests;
     }
 
     if (req.body.preferences !== undefined) {
@@ -135,7 +187,11 @@ exports.updateProfile = async (req, res) => {
         }
       }
 
-      if (!["English", "Telugu", "Hindi"].includes(updatedPreferences.language)) {
+      if (
+        !["English", "Telugu", "Hindi"].includes(
+          updatedPreferences.language
+        )
+      ) {
         return res.status(400).json({
           success: false,
           message: "Invalid language selection"
@@ -158,6 +214,72 @@ exports.updateProfile = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Settings update failed"
+    });
+  }
+};
+
+exports.uploadProfilePhoto = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: "Please choose an image to upload"
+      });
+    }
+
+    const user = await User.findById(req.user._id);
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found"
+      });
+    }
+
+    const uploadResult = await new Promise((resolve, reject) => {
+      const uploadStream = cloudinary.uploader.upload_stream(
+        {
+          folder: "zuno/profile-images",
+          resource_type: "image",
+          transformation: [
+            {
+              width: 600,
+              height: 600,
+              crop: "limit"
+            },
+            {
+              quality: "auto",
+              fetch_format: "auto"
+            }
+          ]
+        },
+        (error, result) => {
+          if (error) {
+            return reject(error);
+          }
+
+          resolve(result);
+        }
+      );
+
+      uploadStream.end(req.file.buffer);
+    });
+
+    user.profileImage = uploadResult.secure_url;
+
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Profile photo updated successfully",
+      user: getUserData(user)
+    });
+  } catch (error) {
+    console.error("Profile photo upload error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to upload profile photo"
     });
   }
 };

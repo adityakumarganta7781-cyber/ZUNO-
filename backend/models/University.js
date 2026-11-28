@@ -28,6 +28,34 @@ const universitySchema = new mongoose.Schema(
       type: String,
       default: ""
     },
+    district: {
+      type: String,
+      default: ""
+    },
+    category: {
+      type: String,
+      default: ""
+    },
+    institutionType: {
+      type: String,
+      default: ""
+    },
+    ownership: {
+      type: String,
+      default: ""
+    },
+    courses: {
+      type: [String],
+      default: []
+    },
+    admissionExams: {
+      type: [String],
+      default: []
+    },
+    accreditation: {
+      type: [String],
+      default: []
+    },
     website: {
       type: String,
       default: ""

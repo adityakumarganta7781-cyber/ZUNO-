@@ -182,7 +182,7 @@ const startupResourceSections = [
 ];
 
 export default function StartupsPage() {
-  const [menuOpen, setMenuOpen] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("Discover Startups");
   const [startups, setStartups] = useState<Startup[]>([]);
   const [savedIds, setSavedIds] = useState<string[]>([]);
@@ -206,7 +206,9 @@ export default function StartupsPage() {
     setApiError("");
 
     try {
-      const response = await fetch(`${API_URL}/api/startups`);
+      const response = await fetch(`${API_URL}/api/startups`, {
+  credentials: "include"
+});
 
       if (!response.ok) {
         throw new Error(
@@ -281,12 +283,13 @@ export default function StartupsPage() {
 
     try {
       const response = await fetch(`${API_URL}/api/startups`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(form),
-      });
+  method: "POST",
+  credentials: "include",
+  headers: {
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify(form),
+});
 
       const result = await response.json().catch(() => ({}));
 
@@ -350,16 +353,20 @@ export default function StartupsPage() {
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-background text-foreground">
-      <aside
-        className={`fixed inset-y-0 left-0 z-50 hidden md:block transition-[width] duration-300 ease-in-out ${
-          menuOpen ? "w-64" : "w-[76px]"
-        }`}
-      >
-        <Sidebar
-          menuOpen={menuOpen}
-          onMenuToggle={() => setMenuOpen((previous) => !previous)}
-        />
-      </aside>
+      
+<aside
+  onMouseEnter={() => setMenuOpen(true)}
+  onMouseLeave={() => setMenuOpen(false)}
+  className={`fixed inset-y-0 left-0 z-50 hidden transition-[width] duration-300 ease-in-out md:block ${
+    menuOpen ? "w-64" : "w-[76px]"
+  }`}
+>
+  <Sidebar
+    menuOpen={menuOpen}
+    onMenuToggle={() => setMenuOpen((previous) => !previous)}
+  />
+</aside>
+
 
       <div
         className={`min-h-screen w-full transition-[margin-left,width] duration-300 ease-in-out ${

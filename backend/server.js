@@ -15,7 +15,6 @@ const authRoutes = require("./routes/authRoutes");
 const userRoutes = require("./routes/userRoutes");
 const universityRoutes = require("./routes/universityRoutes");
 const associationRoutes = require("./routes/associationRoutes");
-const adminRoutes = require("./routes/adminRoutes");
 const notificationRoutes = require("./routes/notificationRoutes");
 const messageRoutes = require("./routes/messageRoutes");
 const discoveryRoutes = require("./routes/discoveryRoutes");
@@ -26,6 +25,7 @@ const searchRoutes = require("./routes/searchRoutes");
 const eventRoutes = require("./routes/eventRoutes");
 const projectRoutes = require("./routes/projectRoutes");
 const marketplaceRoutes = require("./routes/marketplaceRoutes");
+const startupRoutes = require("./routes/startupRoutes");
 
 const User = require("./models/User");
 const Conversation = require("./models/Conversation");
@@ -231,7 +231,6 @@ app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/universities", universityRoutes);
 app.use("/api/associations", associationRoutes);
-app.use("/api/admin", adminRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/messages", messageRoutes);
 app.use("/api/discovery", discoveryRoutes);
@@ -245,6 +244,7 @@ app.use("/api/search", searchRoutes);
 app.use("/api/events", eventRoutes);
 app.use("/api/projects", projectRoutes);
 app.use("/api/marketplace", marketplaceRoutes);
+app.use("/api/startups", startupRoutes);
 
 app.use((req, res) => {
   res.status(404).json({

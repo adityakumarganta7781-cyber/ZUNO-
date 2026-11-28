@@ -54,15 +54,22 @@ const globalSearch = async (req, res) => {
             { name: regex },
             { code: regex },
             { city: regex },
+            { district: regex },
             { state: regex },
             { country: regex },
             { description: regex },
+            { category: regex },
+            { institutionType: regex },
+            { ownership: regex },
+            { courses: regex },
+            { admissionExams: regex },
+            { accreditation: regex },
           ],
         })
           .select(
-            "name code city state country description logo website establishedYear"
+            "name code city district state country category institutionType ownership courses admissionExams accreditation description logo website establishedYear"
           )
-          .limit(5)
+          .limit(20)
           .lean(),
 
         Community.find({
@@ -129,14 +136,24 @@ const globalSearch = async (req, res) => {
         type: "university",
         title: university.name,
         description: [
-          university.code,
+          university.category,
+          university.institutionType,
           university.city,
+          university.district,
           university.state,
           university.country,
         ]
           .filter(Boolean)
           .join(" · "),
         image: university.logo,
+        category: university.category,
+        institutionType: university.institutionType,
+        ownership: university.ownership,
+        courses: university.courses,
+        admissionExams: university.admissionExams,
+        accreditation: university.accreditation,
+        website: university.website,
+        establishedYear: university.establishedYear,
         href: `/details/university/${university._id}`,
       })),
 

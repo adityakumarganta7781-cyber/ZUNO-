@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTheme } from "next-themes";
 import {
   UserRound,
@@ -25,6 +25,10 @@ import {
 
 import Sidebar from "@/components/sidebar";
 import Topbar from "@/components/topbar";
+import { useAuth } from "@/context/AuthContext";
+
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001";
 
 type Profile = {
   name: string;
@@ -33,6 +37,11 @@ type Profile = {
   university: string;
   bio: string;
   website: string;
+  phone: string;
+  course: string;
+  year: string;
+  role: string;
+  profileImage: string;
 };
 
 type Preferences = {
@@ -53,6 +62,11 @@ const defaultProfile: Profile = {
   university: "",
   bio: "",
   website: "",
+  phone: "",
+  course: "",
+  year: "",
+  role: "student",
+  profileImage: "",
 };
 
 const defaultPreferences: Preferences = {
@@ -78,6 +92,7 @@ const sections = [
 
 export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
+  const { logout } = useAuth();
 
   const [activeSection, setActiveSection] = useState("profile");
   const [profile, setProfile] = useState(defaultProfile);
@@ -86,34 +101,84 @@ export default function SettingsPage() {
   const [message, setMessage] = useState("");
   const [language, setLanguage] = useState("English");
   const [menuOpen, setMenuOpen] = useState(true);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [photoUploading, setPhotoUploading] = useState(false);
+
+  const photoInputRef = useRef<HTMLInputElement>(null);
+
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [passwordOtp, setPasswordOtp] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [passwordLoading, setPasswordLoading] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordSuccess, setPasswordSuccess] = useState("");
 
   useEffect(() => {
     setMounted(true);
 
-    try {
-      const storedProfile = localStorage.getItem("zuno-settings-profile");
-      const storedPreferences = localStorage.getItem(
-        "zuno-settings-preferences"
-      );
-      const storedLanguage = localStorage.getItem("zuno-settings-language");
+    const loadSettings = async () => {
+      setProfileLoading(true);
 
-      if (storedProfile) {
-        setProfile({ ...defaultProfile, ...JSON.parse(storedProfile) });
-      }
+      try {
+        const response = await fetch(`${API_URL}/api/users/profile`, {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store",
+        });
 
-      if (storedPreferences) {
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || "Unable to load your profile");
+        }
+
+        const user = data.user || {};
+
+        setProfile({
+          ...defaultProfile,
+          name: user.name || "",
+          username: user.username || "",
+          email: user.email || "",
+          university: user.university || "",
+          bio: user.bio || "",
+          website: user.website || "",
+          phone: user.phone || "",
+          course: user.course || "",
+          year: user.year || "",
+          role: user.role || "student",
+          profileImage: user.profileImage || "",
+        });
+
+        const savedPreferences = user.preferences || {};
+
         setPreferences({
           ...defaultPreferences,
-          ...JSON.parse(storedPreferences),
+          emailNotifications: savedPreferences.emailNotifications ?? true,
+          platformNotifications: savedPreferences.platformNotifications ?? true,
+          eventUpdates: savedPreferences.eventUpdates ?? true,
+          connectionRequests: savedPreferences.connectionRequests ?? true,
+          startupUpdates: savedPreferences.startupUpdates ?? true,
+          publicProfile: savedPreferences.publicProfile ?? true,
+          showUniversity: savedPreferences.showUniversity ?? true,
+          showEmail: savedPreferences.showEmail ?? false,
         });
-      }
 
-      if (storedLanguage) {
-        setLanguage(storedLanguage);
+        setLanguage(savedPreferences.language || "English");
+      } catch (error) {
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : "Unable to load your profile."
+        );
+      } finally {
+        setProfileLoading(false);
       }
-    } catch {
-      setMessage("Unable to load some saved preferences.");
-    }
+    };
+
+    loadSettings();
   }, []);
 
   const updateProfile = (key: keyof Profile, value: string) => {
@@ -123,40 +188,298 @@ export default function SettingsPage() {
     }));
   };
 
-  const updatePreference = (key: keyof Preferences, value: boolean) => {
+  const updatePreference = (
+    key: keyof Preferences,
+    value: boolean
+  ) => {
     setPreferences((previous) => ({
       ...previous,
       [key]: value,
     }));
   };
 
-  const saveProfile = (event: FormEvent<HTMLFormElement>) => {
+  const saveProfile = async (
+    event: FormEvent<HTMLFormElement>
+  ) => {
     event.preventDefault();
 
+    setProfileSaving(true);
+    setMessage("");
+
     try {
-      localStorage.setItem("zuno-settings-profile", JSON.stringify(profile));
-      setMessage("Profile preferences saved on this device.");
-    } catch {
-      setMessage("Unable to save your profile preferences.");
+      const response = await fetch(`${API_URL}/api/users/profile`, {
+        method: "PUT",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name: profile.name,
+          username: profile.username,
+          university: profile.university,
+          course: profile.course,
+          year: profile.year,
+          bio: profile.bio,
+          website: profile.website,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || "Unable to save your profile"
+        );
+      }
+
+      const user = data.user || {};
+
+      setProfile((previous) => ({
+        ...previous,
+        name: user.name ?? previous.name,
+        username: user.username ?? previous.username,
+        university: user.university ?? previous.university,
+        course: user.course ?? previous.course,
+        year: user.year ?? previous.year,
+        bio: user.bio ?? previous.bio,
+        website: user.website ?? previous.website,
+        profileImage: user.profileImage ?? previous.profileImage,
+      }));
+
+      setMessage(data.message || "Your profile has been saved.");
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Unable to save your profile."
+      );
+    } finally {
+      setProfileSaving(false);
     }
   };
 
-  const savePreferences = () => {
+  const savePreferences = async () => {
+    setMessage("");
+
     try {
-      localStorage.setItem(
-        "zuno-settings-preferences",
-        JSON.stringify(preferences)
+      const response = await fetch(`${API_URL}/api/users/profile`, {
+        method: "PUT",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          preferences: {
+            ...preferences,
+            language,
+          },
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || "Unable to save preferences"
+        );
+      }
+
+      setMessage(
+        data.message || "Your preferences have been saved."
       );
-      localStorage.setItem("zuno-settings-language", language);
-      setMessage("Your preferences have been saved on this device.");
-    } catch {
-      setMessage("Unable to save your preferences.");
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Unable to save your preferences."
+      );
+    }
+  };
+
+  const uploadProfilePhoto = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setMessage("Please select an image file.");
+      event.target.value = "";
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setMessage("Image size must be 5 MB or less.");
+      event.target.value = "";
+      return;
+    }
+
+    setPhotoUploading(true);
+    setMessage("");
+
+    try {
+      const formData = new FormData();
+
+      formData.append("profileImage", file);
+
+      const response = await fetch(
+        `${API_URL}/api/users/profile/photo`,
+        {
+          method: "POST",
+          credentials: "include",
+          body: formData,
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Photo upload failed");
+      }
+
+      setProfile((previous) => ({
+        ...previous,
+        profileImage:
+          data.user?.profileImage ||
+          data.profileImage ||
+          previous.profileImage,
+      }));
+
+      setMessage(
+        data.message || "Profile photo updated successfully."
+      );
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Photo upload failed."
+      );
+    } finally {
+      setPhotoUploading(false);
+      event.target.value = "";
     }
   };
 
   const selectSection = (section: string) => {
     setActiveSection(section);
     setMessage("");
+  };
+
+  const requestPasswordOtp = async (
+    event: FormEvent<HTMLFormElement>
+  ) => {
+    event.preventDefault();
+
+    setPasswordError("");
+    setPasswordSuccess("");
+    setPasswordLoading(true);
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/auth/change-password/request-otp`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ currentPassword }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || "Unable to send verification code"
+        );
+      }
+
+      setOtpSent(true);
+      setPasswordSuccess(data.message);
+    } catch (error) {
+      setPasswordError(
+        error instanceof Error
+          ? error.message
+          : "Unable to send verification code"
+      );
+    } finally {
+      setPasswordLoading(false);
+    }
+  };
+
+  const submitPasswordChange = async (
+    event: FormEvent<HTMLFormElement>
+  ) => {
+    event.preventDefault();
+
+    setPasswordError("");
+    setPasswordSuccess("");
+
+    if (!/^\d{6}$/.test(passwordOtp)) {
+      setPasswordError(
+        "Enter a valid 6-digit verification code."
+      );
+      return;
+    }
+
+    if (newPassword.length < 12) {
+      setPasswordError(
+        "New password must contain at least 12 characters."
+      );
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setPasswordError("New passwords do not match.");
+      return;
+    }
+
+    setPasswordLoading(true);
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/auth/change-password`,
+        {
+          method: "PUT",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            otp: passwordOtp,
+            newPassword,
+            confirmPassword,
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || "Password change failed"
+        );
+      }
+
+      setPasswordSuccess(data.message);
+      setCurrentPassword("");
+      setPasswordOtp("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setOtpSent(false);
+
+      await logout();
+    } catch (error) {
+      setPasswordError(
+        error instanceof Error
+          ? error.message
+          : "Password change failed"
+      );
+    } finally {
+      setPasswordLoading(false);
+    }
   };
 
   const Toggle = ({
@@ -212,7 +535,10 @@ export default function SettingsPage() {
     maxLength?: number;
   }) => (
     <div>
-      <label className="mb-2 block text-sm font-semibold">{label}</label>
+      <label className="mb-2 block text-sm font-semibold">
+        {label}
+      </label>
+
       <input
         type={type}
         value={value}
@@ -236,10 +562,14 @@ export default function SettingsPage() {
     <section className="rounded-2xl border border-border bg-card p-5 sm:p-7">
       <div className="mb-5">
         <h2 className="text-lg font-bold">{title}</h2>
+
         {description && (
-          <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {description}
+          </p>
         )}
       </div>
+
       {children}
     </section>
   );
@@ -253,7 +583,9 @@ export default function SettingsPage() {
       >
         <Sidebar
           menuOpen={menuOpen}
-          onMenuToggle={() => setMenuOpen((previous) => !previous)}
+          onMenuToggle={() =>
+            setMenuOpen((previous) => !previous)
+          }
         />
       </aside>
 
@@ -292,6 +624,7 @@ export default function SettingsPage() {
                 <Check size={17} />
                 {message}
               </span>
+
               <button
                 onClick={() => setMessage("")}
                 aria-label="Dismiss"
@@ -336,32 +669,68 @@ export default function SettingsPage() {
                   title="Profile information"
                   description="Manage the information displayed on your ZUNO profile."
                 >
-                  <form onSubmit={saveProfile} className="space-y-5">
-                    <div className="flex items-center gap-4 rounded-xl bg-muted/40 p-4">
-                      <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#641C32]/10 text-[#641C32] dark:text-[#D7A9B8]">
-                        <UserRound size={30} />
+                  <form
+                    onSubmit={saveProfile}
+                    className="space-y-5"
+                  >
+                    <div className="flex flex-wrap items-center gap-4 rounded-xl bg-muted/40 p-4">
+                      <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#641C32]/10 text-[#641C32] dark:text-[#D7A9B8]">
+                        {profile.profileImage ? (
+                          <img
+                            src={profile.profileImage}
+                            alt="Your profile"
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <UserRound size={34} />
+                        )}
                       </div>
 
                       <div>
-                        <p className="font-semibold">Profile picture</p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Profile photo uploads will be enabled with file storage.
+                        <p className="font-semibold">
+                          Profile picture
                         </p>
+
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          JPG, PNG or WEBP · Maximum 5 MB
+                        </p>
+
+                        <input
+                          ref={photoInputRef}
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          className="hidden"
+                          onChange={uploadProfilePhoto}
+                        />
+
                         <button
                           type="button"
-                          disabled
-                          className="mt-2 inline-flex cursor-not-allowed items-center gap-2 text-xs font-semibold text-muted-foreground"
+                          disabled={photoUploading}
+                          onClick={() =>
+                            photoInputRef.current?.click()
+                          }
+                          className="mt-2 inline-flex items-center gap-2 text-xs font-semibold text-[#641C32] hover:underline disabled:opacity-50 dark:text-[#D7A9B8]"
                         >
                           <Camera size={14} />
-                          Upload photo
+                          {photoUploading
+                            ? "Uploading..."
+                            : "Upload photo"}
                         </button>
                       </div>
                     </div>
 
+                    {profileLoading && (
+                      <p className="text-sm text-muted-foreground">
+                        Loading your registered details...
+                      </p>
+                    )}
+
                     <Field
                       label="Full name"
                       value={profile.name}
-                      onChange={(value) => updateProfile("name", value)}
+                      onChange={(value) =>
+                        updateProfile("name", value)
+                      }
                       placeholder="Your full name"
                       maxLength={80}
                     />
@@ -369,7 +738,9 @@ export default function SettingsPage() {
                     <Field
                       label="Username"
                       value={profile.username}
-                      onChange={(value) => updateProfile("username", value)}
+                      onChange={(value) =>
+                        updateProfile("username", value)
+                      }
                       placeholder="Choose a username"
                       maxLength={30}
                     />
@@ -377,15 +748,40 @@ export default function SettingsPage() {
                     <Field
                       label="University"
                       value={profile.university}
-                      onChange={(value) => updateProfile("university", value)}
+                      onChange={(value) =>
+                        updateProfile("university", value)
+                      }
                       placeholder="Your university"
                       maxLength={120}
                     />
+
+                    <div className="grid gap-5 sm:grid-cols-2">
+                      <Field
+                        label="Course"
+                        value={profile.course}
+                        onChange={(value) =>
+                          updateProfile("course", value)
+                        }
+                        placeholder="Your course"
+                        maxLength={120}
+                      />
+
+                      <Field
+                        label="Academic year"
+                        value={profile.year}
+                        onChange={(value) =>
+                          updateProfile("year", value)
+                        }
+                        placeholder="Your year"
+                        maxLength={40}
+                      />
+                    </div>
 
                     <div>
                       <label className="mb-2 block text-sm font-semibold">
                         About you
                       </label>
+
                       <textarea
                         rows={4}
                         maxLength={500}
@@ -396,6 +792,7 @@ export default function SettingsPage() {
                         placeholder="Tell the ZUNO community about yourself..."
                         className="w-full resize-y rounded-xl border border-border bg-background px-4 py-3 text-sm outline-none focus:border-[#641C32]"
                       />
+
                       <p className="mt-1 text-right text-xs text-muted-foreground">
                         {profile.bio.length}/500
                       </p>
@@ -404,16 +801,19 @@ export default function SettingsPage() {
                     <Field
                       label="Personal website"
                       value={profile.website}
-                      onChange={(value) => updateProfile("website", value)}
+                      onChange={(value) =>
+                        updateProfile("website", value)
+                      }
                       placeholder="https://yourwebsite.com"
                     />
 
                     <button
                       type="submit"
-                      className="inline-flex items-center gap-2 rounded-xl bg-[#641C32] px-5 py-3 text-sm font-semibold text-white hover:bg-[#4D1426]"
+                      disabled={profileSaving || profileLoading}
+                      className="inline-flex items-center gap-2 rounded-xl bg-[#641C32] px-5 py-3 text-sm font-semibold text-white hover:bg-[#4D1426] disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <Save size={17} />
-                      Save profile
+                      {profileSaving ? "Saving..." : "Save profile"}
                     </button>
                   </form>
                 </Card>
@@ -427,38 +827,57 @@ export default function SettingsPage() {
                   <div className="space-y-5">
                     <div>
                       <label className="mb-2 block text-sm font-semibold">
-                        Email address
+                        Registered email address
                       </label>
+
                       <div className="relative">
                         <Mail
                           size={17}
                           className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground"
                         />
+
                         <input
                           type="email"
                           value={profile.email}
-                          onChange={(event) =>
-                            updateProfile("email", event.target.value)
-                          }
-                          placeholder="your@email.com"
-                          className="w-full rounded-xl border border-border bg-background py-3 pl-11 pr-4 text-sm outline-none focus:border-[#641C32]"
+                          readOnly
+                          className="w-full cursor-not-allowed rounded-xl border border-border bg-muted/50 py-3 pl-11 pr-4 text-sm text-muted-foreground outline-none"
+                        />
+                      </div>
+
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        Your registered email is read-only here to protect your login identity.
+                      </p>
+                    </div>
+
+                    <div className="grid gap-5 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-2 block text-sm font-semibold">
+                          Phone number
+                        </label>
+
+                        <input
+                          value={profile.phone}
+                          readOnly
+                          className="w-full rounded-xl border border-border bg-muted/50 px-4 py-3 text-sm text-muted-foreground"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="mb-2 block text-sm font-semibold">
+                          Account role
+                        </label>
+
+                        <input
+                          value={profile.role}
+                          readOnly
+                          className="w-full rounded-xl border border-border bg-muted/50 px-4 py-3 text-sm capitalize text-muted-foreground"
                         />
                       </div>
                     </div>
 
                     <p className="text-xs leading-6 text-muted-foreground">
-                      Email changes will require account authentication and
-                      email verification when the account API is implemented.
+                      These details are retrieved from the account you used to register and log in. Contact and role changes should be handled through a verified account-update flow.
                     </p>
-
-                    <button
-                      onClick={() =>
-                        setMessage("Account details are currently stored locally only.")
-                      }
-                      className="rounded-xl bg-[#641C32] px-5 py-3 text-sm font-semibold text-white hover:bg-[#4D1426]"
-                    >
-                      Save account details
-                    </button>
                   </div>
                 </Card>
               )}
@@ -475,13 +894,17 @@ export default function SettingsPage() {
                       { name: "System", icon: Monitor },
                     ].map((item) => {
                       const Icon = item.icon;
+
                       const active =
-                        mounted && theme === item.name.toLowerCase();
+                        mounted &&
+                        theme === item.name.toLowerCase();
 
                       return (
                         <button
                           key={item.name}
-                          onClick={() => setTheme(item.name.toLowerCase())}
+                          onClick={() =>
+                            setTheme(item.name.toLowerCase())
+                          }
                           className={`rounded-2xl border p-5 text-center transition ${
                             active
                               ? "border-[#641C32] bg-[#641C32]/10"
@@ -492,7 +915,11 @@ export default function SettingsPage() {
                             size={27}
                             className="mx-auto mb-3 text-[#641C32] dark:text-[#D7A9B8]"
                           />
-                          <p className="text-sm font-semibold">{item.name}</p>
+
+                          <p className="text-sm font-semibold">
+                            {item.name}
+                          </p>
+
                           {active && (
                             <span className="mt-2 inline-flex items-center gap-1 text-xs text-[#641C32] dark:text-[#D7A9B8]">
                               <Check size={13} />
@@ -516,7 +943,10 @@ export default function SettingsPage() {
                     description="Receive notifications inside ZUNO."
                     checked={preferences.platformNotifications}
                     onChange={(value) =>
-                      updatePreference("platformNotifications", value)
+                      updatePreference(
+                        "platformNotifications",
+                        value
+                      )
                     }
                   />
 
@@ -619,22 +1049,177 @@ export default function SettingsPage() {
                         size={22}
                         className="text-[#641C32] dark:text-[#D7A9B8]"
                       />
+
                       <div>
                         <p className="text-sm font-semibold">
-                          Password management
+                          Change password
                         </p>
+
                         <p className="mt-1 text-xs text-muted-foreground">
-                          Change password and manage account security.
+                          Verify your email before changing your account password.
                         </p>
                       </div>
                     </div>
 
-                    <button
-                      disabled
-                      className="mt-5 cursor-not-allowed rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-muted-foreground"
+                    <form
+                      onSubmit={
+                        otpSent
+                          ? submitPasswordChange
+                          : requestPasswordOtp
+                      }
+                      className="mt-5 space-y-4"
                     >
-                      Change password · Coming soon
-                    </button>
+                      {!otpSent ? (
+                        <>
+                          <div>
+                            <label className="mb-2 block text-sm font-semibold">
+                              Current password
+                            </label>
+
+                            <input
+                              type="password"
+                              required
+                              autoComplete="current-password"
+                              value={currentPassword}
+                              onChange={(event) =>
+                                setCurrentPassword(event.target.value)
+                              }
+                              placeholder="Enter your current password"
+                              className="w-full rounded-xl border border-border bg-background px-4 py-3 text-sm outline-none focus:border-[#641C32]"
+                            />
+                          </div>
+
+                          <button
+                            type="submit"
+                            disabled={
+                              passwordLoading || !currentPassword
+                            }
+                            className="rounded-xl bg-[#641C32] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#4D1426] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {passwordLoading
+                              ? "Sending OTP..."
+                              : "Send email OTP"}
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <div className="rounded-xl bg-muted/50 p-3 text-sm text-muted-foreground">
+                            A 6-digit verification code has been sent to your registered email address. The code expires in 10 minutes.
+                          </div>
+
+                          <div>
+                            <label className="mb-2 block text-sm font-semibold">
+                              Email verification code
+                            </label>
+
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              autoComplete="one-time-code"
+                              maxLength={6}
+                              required
+                              value={passwordOtp}
+                              onChange={(event) =>
+                                setPasswordOtp(
+                                  event.target.value
+                                    .replace(/\D/g, "")
+                                    .slice(0, 6)
+                                )
+                              }
+                              placeholder="Enter 6-digit OTP"
+                              className="w-full rounded-xl border border-border bg-background px-4 py-3 text-sm outline-none focus:border-[#641C32]"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="mb-2 block text-sm font-semibold">
+                              New password
+                            </label>
+
+                            <input
+                              type="password"
+                              required
+                              minLength={12}
+                              autoComplete="new-password"
+                              value={newPassword}
+                              onChange={(event) =>
+                                setNewPassword(event.target.value)
+                              }
+                              placeholder="Enter new password"
+                              className="w-full rounded-xl border border-border bg-background px-4 py-3 text-sm outline-none focus:border-[#641C32]"
+                            />
+
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              Minimum 12 characters.
+                            </p>
+                          </div>
+
+                          <div>
+                            <label className="mb-2 block text-sm font-semibold">
+                              Confirm new password
+                            </label>
+
+                            <input
+                              type="password"
+                              required
+                              minLength={12}
+                              autoComplete="new-password"
+                              value={confirmPassword}
+                              onChange={(event) =>
+                                setConfirmPassword(event.target.value)
+                              }
+                              placeholder="Confirm your new password"
+                              className="w-full rounded-xl border border-border bg-background px-4 py-3 text-sm outline-none focus:border-[#641C32]"
+                            />
+                          </div>
+
+                          <div className="flex flex-wrap gap-3">
+                            <button
+                              type="submit"
+                              disabled={
+                                passwordLoading ||
+                                passwordOtp.length !== 6 ||
+                                !newPassword ||
+                                !confirmPassword
+                              }
+                              className="rounded-xl bg-[#641C32] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#4D1426] disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {passwordLoading
+                                ? "Updating..."
+                                : "Change password"}
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={passwordLoading}
+                              onClick={() => {
+                                setOtpSent(false);
+                                setPasswordOtp("");
+                                setNewPassword("");
+                                setConfirmPassword("");
+                                setPasswordError("");
+                                setPasswordSuccess("");
+                              }}
+                              className="rounded-xl border border-border px-5 py-3 text-sm font-semibold transition hover:bg-muted"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </>
+                      )}
+
+                      {passwordError && (
+                        <p className="rounded-lg border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-500">
+                          {passwordError}
+                        </p>
+                      )}
+
+                      {passwordSuccess && (
+                        <p className="rounded-lg border border-green-500/30 bg-green-500/5 p-3 text-sm text-green-600">
+                          {passwordSuccess}
+                        </p>
+                      )}
+                    </form>
                   </div>
 
                   <div className="mt-4 rounded-xl border border-border p-4">
@@ -643,10 +1228,12 @@ export default function SettingsPage() {
                         size={22}
                         className="text-[#641C32] dark:text-[#D7A9B8]"
                       />
+
                       <div>
                         <p className="text-sm font-semibold">
                           Account protection
                         </p>
+
                         <p className="mt-1 text-xs text-muted-foreground">
                           Login sessions and additional security controls.
                         </p>
@@ -654,8 +1241,7 @@ export default function SettingsPage() {
                     </div>
 
                     <p className="mt-4 text-xs text-muted-foreground">
-                      Session management and two-factor authentication will
-                      be implemented with the authentication backend.
+                      Your existing sessions will be invalidated after a successful password change. Two-factor authentication remains optional.
                     </p>
                   </div>
                 </Card>
@@ -670,9 +1256,12 @@ export default function SettingsPage() {
                     <label className="mb-2 block text-sm font-semibold">
                       Language
                     </label>
+
                     <select
                       value={language}
-                      onChange={(event) => setLanguage(event.target.value)}
+                      onChange={(event) =>
+                        setLanguage(event.target.value)
+                      }
                       className="w-full rounded-xl border border-border bg-background px-4 py-3 text-sm outline-none focus:border-[#641C32]"
                     >
                       <option>English</option>
@@ -687,13 +1276,14 @@ export default function SettingsPage() {
                         size={21}
                         className="text-[#641C32] dark:text-[#D7A9B8]"
                       />
+
                       <div>
                         <p className="text-sm font-semibold">
                           Regional preferences
                         </p>
+
                         <p className="mt-1 text-xs text-muted-foreground">
-                          Additional regional and content preferences can be
-                          configured here in a future update.
+                          Additional regional and content preferences can be configured here in a future update.
                         </p>
                       </div>
                     </div>
