@@ -3,15 +3,20 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useState,
-  ReactNode
+  ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001";
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL ||
+  (process.env.NODE_ENV === "production"
+    ? ""
+    : "http://localhost:5001")
+).replace(/\/+$/, "");
 
 type Role = "student" | "faculty";
 
@@ -54,30 +59,49 @@ type AuthContextType = {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+async function getResponseData(response: Response) {
+  const text = await response.text();
+
+  if (!text) return {};
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error("The server returned an invalid response.");
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
 
-  const getDashboard = (role: Role) => {
-    return role === "faculty"
-      ? "/faculty-dashboard"
-      : "/dashboard";
-  };
+  const getDashboard = (role: Role) =>
+    role === "faculty" ? "/faculty-dashboard" : "/dashboard";
 
-  const refreshUser = async () => {
+  const refreshUser = useCallback(async () => {
+    if (!API_URL) {
+      console.error("NEXT_PUBLIC_API_URL is not configured.");
+      setUser(null);
+      setLoading(false);
+      return;
+    }
+
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10000);
+    const timeout = setTimeout(() => controller.abort(), 15000);
 
     try {
       const response = await fetch(`${API_URL}/api/auth/me`, {
         method: "GET",
         credentials: "include",
         cache: "no-store",
-        signal: controller.signal
+        headers: {
+          Accept: "application/json",
+        },
+        signal: controller.signal,
       });
 
-      const data = await response.json();
+      const data = await getResponseData(response);
 
       if (!response.ok || !data.user) {
         setUser(null);
@@ -97,34 +121,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearTimeout(timeout);
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    refreshUser();
-  }, []);
+    void refreshUser();
+  }, [refreshUser]);
 
   const login = async (
     email: string,
     password: string,
     role?: Role
   ) => {
+    if (!API_URL) {
+      throw new Error("The production API URL is not configured.");
+    }
+
     const response = await fetch(`${API_URL}/api/auth/login`, {
       method: "POST",
       credentials: "include",
       headers: {
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
+        Accept: "application/json",
       },
       body: JSON.stringify({
-        email,
+        email: email.trim().toLowerCase(),
         password,
-        ...(role ? { role } : {})
-      })
+        ...(role ? { role } : {}),
+      }),
     });
 
-    const data = await response.json();
+    const data = await getResponseData(response);
 
     if (!response.ok) {
-      throw new Error(data.message || "Login failed");
+      throw new Error(data.message || "Login failed.");
     }
 
     if (!data.user || !["student", "faculty"].includes(data.user.role)) {
@@ -132,10 +161,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     setUser(data.user);
+    setLoading(false);
+
     router.replace(getDashboard(data.user.role));
   };
 
   const register = async (formData: RegistrationData) => {
+    if (!API_URL) {
+      throw new Error("The production API URL is not configured.");
+    }
+
     if (!["student", "faculty"].includes(formData.role)) {
       throw new Error("Please select Student or Faculty.");
     }
@@ -146,20 +181,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       method: "POST",
       credentials: "include",
       headers: {
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
+        Accept: "application/json",
       },
       body: JSON.stringify({
         ...formData,
         email: normalizedEmail,
         role: formData.role,
-        year: formData.role === "student" ? formData.year : undefined
-      })
+        year: formData.role === "student" ? formData.year : undefined,
+      }),
     });
 
-    const data = await response.json();
+    const data = await getResponseData(response);
 
     if (!response.ok) {
-      throw new Error(data.message || "Registration failed");
+      throw new Error(data.message || "Registration failed.");
     }
 
     router.replace(
@@ -171,12 +207,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = async () => {
     try {
-      await fetch(`${API_URL}/api/auth/logout`, {
-        method: "POST",
-        credentials: "include"
-      });
+      if (API_URL) {
+        await fetch(`${API_URL}/api/auth/logout`, {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            Accept: "application/json",
+          },
+        });
+      }
+    } catch (error) {
+      console.error("Logout request failed:", error);
     } finally {
       setUser(null);
+      setLoading(false);
       router.replace("/login");
     }
   };
@@ -189,7 +233,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         login,
         register,
         logout,
-        refreshUser
+        refreshUser,
       }}
     >
       {children}

@@ -35,7 +35,7 @@ const cookieOptions = {
 const clearCookieOptions = {
   httpOnly: true,
   secure: isProduction,
-  sameSite: "lax",
+  sameSite: isProduction ? "none" :"lax",
   path: "/"
 };
 
