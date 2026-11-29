@@ -1,15 +1,9 @@
 
-const User = require("../models/User");
-const Connection = require("../models/Connection");
-const Community = require("../models/Community");
-const Resource = require("../models/Resource");
-const Notification = require("../models/Notification");
-const Conversation = require("../models/Conversation");
-const Message = require("../models/Message");
+const { prisma } = require("../config/prisma");
 
 const getDashboard = async (req, res) => {
   try {
-    const userId = req.user._id;
+    const userId = req.user.id;
 
     const [
       user,
@@ -25,73 +19,138 @@ const getDashboard = async (req, res) => {
       unreadMessages,
       recentMessages
     ] = await Promise.all([
-      User.findById(userId).select(
-        "name email university universityId course year bio skills interests profileImage role"
-      ),
-
-      Connection.countDocuments({
-        $or: [
-          { requester: userId, status: "accepted" },
-          { recipient: userId, status: "accepted" }
-        ]
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          university: true,
+          universityId: true,
+          course: true,
+          year: true,
+          bio: true,
+          skills: true,
+          interests: true,
+          profileImage: true,
+          role: true
+        }
       }),
 
-      Connection.countDocuments({
-        recipient: userId,
-        status: "pending"
+      prisma.connection.count({
+        where: {
+          status: "accepted",
+          OR: [
+            { requesterId: userId },
+            { recipientId: userId }
+          ]
+        }
       }),
 
-      Community.countDocuments({
-        members: userId,
-        isActive: true
+      prisma.connection.count({
+        where: {
+          recipientId: userId,
+          status: "pending"
+        }
       }),
 
-      Resource.countDocuments({
-        isPublished: true
+      prisma.communityMember.count({
+        where: {
+          userId,
+          community: {
+            isActive: true
+          }
+        }
       }),
 
-      Resource.countDocuments({
-        uploadedBy: userId
+      prisma.resource.count({
+        where: {
+          isPublished: true
+        }
       }),
 
-      Resource.countDocuments({
-        bookmarks: userId,
-        isPublished: true
+      prisma.resource.count({
+        where: {
+          uploadedById: userId
+        }
       }),
 
-      Notification.countDocuments({
-        recipient: userId,
-        isRead: false
+      prisma.resourceBookmark.count({
+        where: {
+          userId,
+          resource: {
+            isPublished: true
+          }
+        }
       }),
 
-      Notification.find({
-        recipient: userId
+      prisma.notification.count({
+        where: {
+          recipientId: userId,
+          isRead: false
+        }
+      }),
+
+      prisma.notification.findMany({
+        where: {
+          recipientId: userId
+        },
+        include: {
+          sender: {
+            select: {
+              id: true,
+              name: true,
+              profileImage: true
+            }
+          }
+        },
+        orderBy: {
+          createdAt: "desc"
+        },
+        take: 5
+      }),
+
+      prisma.conversationParticipant.count({
+        where: {
+          userId
+        }
+      }),
+
+      prisma.message.count({
+        where: {
+          receiverId: userId,
+          isRead: false
+        }
+      }),
+
+      prisma.message.findMany({
+        where: {
+          OR: [
+            { senderId: userId },
+            { receiverId: userId }
+          ]
+        },
+        include: {
+          sender: {
+            select: {
+              id: true,
+              name: true,
+              profileImage: true
+            }
+          },
+          receiver: {
+            select: {
+              id: true,
+              name: true,
+              profileImage: true
+            }
+          }
+        },
+        orderBy: {
+          createdAt: "desc"
+        },
+        take: 5
       })
-        .populate("sender", "name profileImage")
-        .sort({ createdAt: -1 })
-        .limit(5)
-        .lean(),
-
-      Conversation.countDocuments({
-        participants: userId
-      }),
-
-      Message.countDocuments({
-        receiver: userId,
-        isRead: false
-      }),
-
-      Message.find({
-        $or: [
-          { sender: userId },
-          { receiver: userId }
-        ]
-      })
-        .populate("sender", "name profileImage")
-        .populate("receiver", "name profileImage")
-        .sort({ createdAt: -1 })
-        .limit(5)
-        .lean()
     ]);
 
     if (!user) {
@@ -104,10 +163,8 @@ const getDashboard = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: "Dashboard data retrieved successfully",
-
       dashboard: {
         profile: user,
-
         statistics: {
           totalConnections,
           pendingRequests,
@@ -119,7 +176,6 @@ const getDashboard = async (req, res) => {
           totalConversations,
           unreadMessages
         },
-
         recentNotifications,
         recentMessages
       }

@@ -1,0 +1,530 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id                    String   @id
+  name                  String
+  username              String?  @unique
+  email                 String   @unique
+  password              String
+  phone                 String
+  emailVerified         Boolean  @default(false)
+  university            String?
+  universityId          String?
+  course                String?
+  year                  String?
+  bio                   String?
+  website               String?
+  skills                String[] @default([])
+  interests             String[] @default([])
+  profileImage          String?
+  twoFactorEnabled      Boolean  @default(false)
+  role                  String   @default("student")
+  isActive              Boolean  @default(true)
+  passwordChangedAt     DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  universityRecord      University? @relation(fields: [universityId], references: [id], onDelete: SetNull)
+  preferences           UserPreference?
+  sessions              UserSession[]
+  otpRecords            UserOtp?
+  twoFactor             UserTwoFactor?
+
+  communitiesCreated    Community[] @relation("CommunityCreator")
+  communityMemberships  CommunityMember[]
+  communityModerations CommunityModerator[]
+  communityRequests     CommunityJoinRequest[]
+  posts                 CommunityPost[]
+  postLikes             CommunityPostLike[]
+  postComments          CommunityPostComment[]
+
+  sentConnections       Connection[] @relation("ConnectionRequester")
+  receivedConnections   Connection[] @relation("ConnectionRecipient")
+
+  conversationLinks     ConversationParticipant[]
+  sentMessages          Message[] @relation("MessageSender")
+  receivedMessages      Message[] @relation("MessageReceiver")
+
+  organizedEvents       Event[] @relation("EventOrganizer")
+  eventRegistrations    EventRegistration[]
+
+  marketplaceListings   Marketplace[] @relation("MarketplaceOwner")
+  savedMarketplaceItems MarketplaceSavedItem[]
+
+  receivedNotifications Notification[] @relation("NotificationRecipient")
+  sentNotifications     Notification[] @relation("NotificationSender")
+
+  ownedProjects         Project[] @relation("ProjectOwner")
+  projectMemberships    ProjectTeamMember[]
+  projectLikes          ProjectLike[]
+
+  uploadedResources     Resource[] @relation("ResourceUploader")
+  resourceBookmarks     ResourceBookmark[]
+
+  foundedStartups       Startup[]
+
+  @@index([universityId])
+  @@index([role])
+}
+
+model UserPreference {
+  id                       String  @id
+  userId                   String  @unique
+  emailNotifications       Boolean @default(true)
+  platformNotifications    Boolean @default(true)
+  eventUpdates             Boolean @default(true)
+  connectionRequests       Boolean @default(true)
+  startupUpdates           Boolean @default(true)
+  publicProfile            Boolean @default(true)
+  showUniversity           Boolean @default(true)
+  showEmail                Boolean @default(false)
+  language                 String  @default("English")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserSession {
+  id           String   @id
+  userId       String
+  sessionId    String
+  device       String?
+  ipAddress    String?
+  createdAt    DateTime @default(now())
+  lastActiveAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@unique([userId, sessionId])
+}
+
+model UserOtp {
+  id                       String    @id
+  userId                   String    @unique
+  emailVerificationHash    String?
+  emailVerificationExpires DateTime?
+  emailVerificationAttempts Int       @default(0)
+  emailVerificationSentAt  DateTime?
+  passwordResetHash        String?
+  passwordResetExpires     DateTime?
+  passwordResetAttempts    Int       @default(0)
+  passwordResetSentAt      DateTime?
+  passwordChangeHash       String?
+  passwordChangeExpires    DateTime?
+  passwordChangeAttempts   Int       @default(0)
+  passwordChangeSentAt     DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserTwoFactor {
+  id             String  @id
+  userId         String  @unique
+  secret         String?
+  pendingSecret  String?
+  recoveryCodes  String[] @default([])
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model University {
+  id              String   @id
+  name            String
+  code            String   @unique
+  country         String
+  state           String?
+  city            String?
+  district        String?
+  category        String?
+  institutionType String?
+  ownership       String?
+  courses         String[] @default([])
+  admissionExams  String[] @default([])
+  accreditation   String[] @default([])
+  website         String?
+  logo            String?
+  description     String?
+  establishedYear Int?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  users User[]
+  events Event[]
+
+  @@index([name])
+  @@index([isActive])
+}
+
+model Community {
+  id          String   @id
+  name        String
+  description String?
+  category    String?
+  coverImage  String?
+  createdById String
+  privacy     String   @default("public")
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  createdBy    User                  @relation("CommunityCreator", fields: [createdById], references: [id])
+  members      CommunityMember[]
+  moderators   CommunityModerator[]
+  joinRequests CommunityJoinRequest[]
+  posts        CommunityPost[]
+
+  @@index([createdById])
+  @@index([category])
+}
+
+model CommunityMember {
+  id          String   @id
+  communityId String
+  userId      String
+  joinedAt    DateTime @default(now())
+
+  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([communityId, userId])
+  @@index([userId])
+}
+
+model CommunityModerator {
+  id          String @id
+  communityId String
+  userId      String
+
+  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([communityId, userId])
+}
+
+model CommunityJoinRequest {
+  id          String   @id
+  communityId String
+  userId      String
+  createdAt   DateTime @default(now())
+
+  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([communityId, userId])
+  @@index([userId])
+}
+
+model CommunityPost {
+  id          String   @id
+  communityId String
+  authorId    String
+  content     String
+  image       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  community Community             @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  author    User                  @relation(fields: [authorId], references: [id])
+  likes     CommunityPostLike[]
+  comments  CommunityPostComment[]
+
+  @@index([communityId, createdAt])
+  @@index([authorId])
+}
+
+model CommunityPostLike {
+  id     String   @id
+  postId String
+  userId String
+  createdAt DateTime @default(now())
+
+  post CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId])
+}
+
+model CommunityPostComment {
+  id        String   @id
+  postId    String
+  userId    String
+  text      String
+  createdAt DateTime @default(now())
+
+  post CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User          @relation(fields: [userId], references: [id])
+
+  @@index([postId, createdAt])
+}
+
+model Connection {
+  id          String   @id
+  requesterId String
+  recipientId String
+  status      String   @default("pending")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  requester User @relation("ConnectionRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  recipient User @relation("ConnectionRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, recipientId])
+  @@index([recipientId, status])
+}
+
+model Conversation {
+  id            String   @id
+  lastMessageId String?  @unique
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  participants ConversationParticipant[]
+  messages     Message[] @relation("ConversationMessages")
+  lastMessage  Message?  @relation("ConversationLastMessage", fields: [lastMessageId], references: [id], onDelete: SetNull)
+}
+
+model ConversationParticipant {
+  id             String @id
+  conversationId String
+  userId         String
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+}
+
+model Message {
+  id             String   @id
+  conversationId String
+  senderId       String
+  receiverId     String
+  text           String
+  isRead         Boolean  @default(false)
+  readAt         DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  conversation Conversation @relation("ConversationMessages", fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation("MessageSender", fields: [senderId], references: [id])
+  receiver     User         @relation("MessageReceiver", fields: [receiverId], references: [id])
+  lastFor      Conversation? @relation("ConversationLastMessage")
+
+  @@index([conversationId, createdAt])
+  @@index([receiverId, isRead])
+}
+
+model Event {
+  id                   String   @id
+  title                String
+  description          String?
+  category             String
+  bannerImage          String?
+  startDate            DateTime
+  endDate              DateTime?
+  venue                String?
+  mode                 String   @default("Offline")
+  meetingLink          String?
+  university           String?
+  universityId         String?
+  organizerId          String
+  organizerName        String?
+  capacity             Int      @default(100)
+  status               String   @default("Published")
+  registrationDeadline DateTime?
+  tags                 String[] @default([])
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  universityRecord University? @relation(fields: [universityId], references: [id], onDelete: SetNull)
+  organizer       User        @relation("EventOrganizer", fields: [organizerId], references: [id])
+  registrations   EventRegistration[]
+
+  @@index([startDate, status])
+  @@index([category, status])
+  @@index([organizerId])
+}
+
+model EventRegistration {
+  id           String   @id
+  eventId      String
+  userId       String
+  registeredAt DateTime @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+  @@index([userId])
+}
+
+model Marketplace {
+  id          String   @id
+  title       String
+  description String?
+  category    String
+  type        String   @default("sell")
+  unit        String   @default("day")
+  price       Float    @default(0)
+  currency    String   @default("INR")
+  contact     String?
+  ownerId     String
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  owner   User                   @relation("MarketplaceOwner", fields: [ownerId], references: [id])
+  savedBy MarketplaceSavedItem[]
+
+  @@index([ownerId, createdAt])
+  @@index([category, isActive])
+}
+
+model MarketplaceSavedItem {
+  id            String   @id
+  marketplaceId String
+  userId        String
+  createdAt     DateTime @default(now())
+
+  marketplace Marketplace @relation(fields: [marketplaceId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([marketplaceId, userId])
+  @@index([userId])
+}
+
+model Notification {
+  id          String   @id
+  recipientId String
+  senderId    String?
+  type        String   @default("system")
+  title       String
+  message     String
+  link        String?
+  isRead      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  recipient User  @relation("NotificationRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  sender    User? @relation("NotificationSender", fields: [senderId], references: [id], onDelete: SetNull)
+
+  @@index([recipientId, createdAt])
+}
+
+model Project {
+  id                String   @id
+  title             String
+  description       String?
+  category          String
+  domain            String?
+  technologies      String[] @default([])
+  skills            String[] @default([])
+  status            String   @default("Planning")
+  difficulty        String   @default("Beginner")
+  teamSize          Int      @default(1)
+  lookingForMembers Boolean  @default(false)
+  ownerId           String
+  imageUrl          String?
+  repositoryUrl     String?
+  liveUrl           String?
+  isPublished       Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  owner       User                @relation("ProjectOwner", fields: [ownerId], references: [id])
+  teamMembers ProjectTeamMember[]
+  likes       ProjectLike[]
+
+  @@index([ownerId])
+  @@index([category])
+  @@index([status])
+}
+
+model ProjectTeamMember {
+  id        String   @id
+  projectId String
+  userId    String
+  joinedAt  DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([userId])
+}
+
+model ProjectLike {
+  id        String   @id
+  projectId String
+  userId    String
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+}
+
+model Resource {
+  id           String   @id
+  title        String
+  description  String?
+  category     String
+  subject      String?
+  tags         String[] @default([])
+  resourceType String   @default("other")
+  resourceUrl  String?
+  uploadedById String
+  downloads    Int      @default(0)
+  isPublished  Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  uploadedBy User               @relation("ResourceUploader", fields: [uploadedById], references: [id])
+  bookmarks  ResourceBookmark[]
+
+  @@index([uploadedById])
+  @@index([category])
+}
+
+model ResourceBookmark {
+  id         String   @id
+  resourceId String
+  userId     String
+  createdAt  DateTime @default(now())
+
+  resource Resource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([resourceId, userId])
+  @@index([userId])
+}
+
+model Startup {
+  id          String   @id
+  name        String
+  tagline     String?
+  description String
+  industry    String
+  stage       String
+  university  String?
+  website     String?
+  founderId   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  founder User @relation(fields: [founderId], references: [id])
+
+  @@index([founderId])
+  @@index([industry])
+  @@index([stage])
+}

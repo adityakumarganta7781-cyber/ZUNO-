@@ -1,6 +1,30 @@
 
-const mongoose = require("mongoose");
-const Resource = require("../models/Resource");
+const crypto = require("crypto");
+const { prisma } = require("../config/prisma");
+
+const isValidId = (id) =>
+  typeof id === "string" && /^[a-fA-F0-9]{24}$/.test(id);
+
+const allowedTypes = [
+  "notes",
+  "ebook",
+  "video",
+  "article",
+  "presentation",
+  "question-paper",
+  "other"
+];
+
+const resourceInclude = {
+  uploadedBy: {
+    select: {
+      id: true,
+      name: true,
+      profileImage: true,
+      university: true
+    }
+  }
+};
 
 const getResources = async (req, res) => {
   try {
@@ -14,45 +38,70 @@ const getResources = async (req, res) => {
     } = req.query;
 
     const currentPage = Math.max(parseInt(page, 10) || 1, 1);
-    const pageLimit = Math.min(Math.max(parseInt(limit, 10) || 12, 1), 50);
+    const pageLimit = Math.min(
+      Math.max(parseInt(limit, 10) || 12, 1),
+      50
+    );
 
-    const filter = {
+    const where = {
       isPublished: true
     };
 
     if (search.trim()) {
-      filter.$text = { $search: search.trim() };
+      where.OR = [
+        {
+          title: {
+            contains: search.trim(),
+            mode: "insensitive"
+          }
+        },
+        {
+          description: {
+            contains: search.trim(),
+            mode: "insensitive"
+          }
+        },
+        {
+          category: {
+            contains: search.trim(),
+            mode: "insensitive"
+          }
+        }
+      ];
     }
 
     if (category.trim()) {
-      filter.category = new RegExp(
-        category.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
-        "i"
-      );
+      where.category = {
+        contains: category.trim(),
+        mode: "insensitive"
+      };
     }
 
     if (subject.trim()) {
-      filter.subject = new RegExp(
-        subject.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
-        "i"
-      );
+      where.subject = {
+        contains: subject.trim(),
+        mode: "insensitive"
+      };
     }
 
     if (resourceType.trim()) {
-      filter.resourceType = resourceType;
+      where.resourceType = resourceType;
     }
 
     const [resources, total] = await Promise.all([
-      Resource.find(filter)
-        .populate("uploadedBy", "name profileImage university")
-        .select("-bookmarks")
-        .sort({ createdAt: -1 })
-        .skip((currentPage - 1) * pageLimit)
-        .limit(pageLimit),
-      Resource.countDocuments(filter)
+      prisma.resource.findMany({
+        where,
+        include: resourceInclude,
+        orderBy: {
+          createdAt: "desc"
+        },
+        skip: (currentPage - 1) * pageLimit,
+        take: pageLimit
+      }),
+      prisma.resource.count({ where })
     ]);
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       resources,
       pagination: {
@@ -63,7 +112,9 @@ const getResources = async (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({
+    console.error("Get resources error:", error);
+
+    return res.status(500).json({
       success: false,
       message: "Unable to fetch resources"
     });
@@ -74,19 +125,20 @@ const getResourceById = async (req, res) => {
   try {
     const { resourceId } = req.params;
 
-    if (!mongoose.Types.ObjectId.isValid(resourceId)) {
+    if (!isValidId(resourceId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid resource ID"
       });
     }
 
-    const resource = await Resource.findOne({
-      _id: resourceId,
-      isPublished: true
-    })
-      .populate("uploadedBy", "name profileImage university")
-      .select("-bookmarks");
+    const resource = await prisma.resource.findFirst({
+      where: {
+        id: resourceId,
+        isPublished: true
+      },
+      include: resourceInclude
+    });
 
     if (!resource) {
       return res.status(404).json({
@@ -95,12 +147,14 @@ const getResourceById = async (req, res) => {
       });
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       resource
     });
   } catch (error) {
-    res.status(500).json({
+    console.error("Get resource error:", error);
+
+    return res.status(500).json({
       success: false,
       message: "Unable to fetch resource details"
     });
@@ -156,16 +210,6 @@ const createResource = async (req, res) => {
       });
     }
 
-    const allowedTypes = [
-      "notes",
-      "ebook",
-      "video",
-      "article",
-      "presentation",
-      "question-paper",
-      "other"
-    ];
-
     const selectedType = resourceType || "other";
 
     if (!allowedTypes.includes(selectedType)) {
@@ -175,28 +219,35 @@ const createResource = async (req, res) => {
       });
     }
 
-    const resource = await Resource.create({
-      title: title.trim(),
-      description: description.trim(),
-      category: category.trim(),
-      subject: subject?.trim() || "",
-      tags: Array.isArray(tags)
-        ? tags.filter(tag => typeof tag === "string").map(tag => tag.trim()).filter(Boolean)
-        : [],
-      resourceType: selectedType,
-      resourceUrl: parsedUrl.toString(),
-      uploadedBy: req.user._id
+    const resource = await prisma.resource.create({
+      data: {
+        id: crypto.randomBytes(12).toString("hex"),
+        title: title.trim(),
+        description: description.trim(),
+        category: category.trim(),
+        subject: subject?.trim() || "",
+        tags: Array.isArray(tags)
+          ? tags
+              .filter(tag => typeof tag === "string")
+              .map(tag => tag.trim())
+              .filter(Boolean)
+          : [],
+        resourceType: selectedType,
+        resourceUrl: parsedUrl.toString(),
+        uploadedById: req.user.id
+      },
+      include: resourceInclude
     });
 
-    await resource.populate("uploadedBy", "name profileImage university");
-
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: "Resource published successfully",
       resource
     });
   } catch (error) {
-    res.status(500).json({
+    console.error("Create resource error:", error);
+
+    return res.status(500).json({
       success: false,
       message: "Unable to publish resource"
     });
@@ -207,14 +258,18 @@ const updateResource = async (req, res) => {
   try {
     const { resourceId } = req.params;
 
-    if (!mongoose.Types.ObjectId.isValid(resourceId)) {
+    if (!isValidId(resourceId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid resource ID"
       });
     }
 
-    const resource = await Resource.findById(resourceId);
+    const resource = await prisma.resource.findUnique({
+      where: {
+        id: resourceId
+      }
+    });
 
     if (!resource) {
       return res.status(404).json({
@@ -224,7 +279,7 @@ const updateResource = async (req, res) => {
     }
 
     if (
-      resource.uploadedBy.toString() !== req.user._id.toString() &&
+      resource.uploadedById !== req.user.id &&
       req.user.role !== "admin"
     ) {
       return res.status(403).json({
@@ -244,17 +299,87 @@ const updateResource = async (req, res) => {
       "isPublished"
     ];
 
+    const updates = {};
+
     for (const field of allowedFields) {
       if (req.body[field] !== undefined) {
-        resource[field] = req.body[field];
+        updates[field] = req.body[field];
       }
     }
 
-    if (resource.resourceUrl) {
+    if (updates.title !== undefined) {
+      if (
+        typeof updates.title !== "string" ||
+        !updates.title.trim() ||
+        updates.title.trim().length > 150
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid resource title"
+        });
+      }
+
+      updates.title = updates.title.trim();
+    }
+
+    if (updates.description !== undefined) {
+      if (
+        typeof updates.description !== "string" ||
+        updates.description.trim().length > 2000
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid resource description"
+        });
+      }
+
+      updates.description = updates.description.trim();
+    }
+
+    if (updates.category !== undefined) {
+      if (typeof updates.category !== "string" || !updates.category.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid resource category"
+        });
+      }
+
+      updates.category = updates.category.trim();
+    }
+
+    if (updates.subject !== undefined && updates.subject !== null) {
+      updates.subject = updates.subject.trim();
+    }
+
+    if (updates.tags !== undefined) {
+      if (!Array.isArray(updates.tags)) {
+        return res.status(400).json({
+          success: false,
+          message: "Tags must be an array"
+        });
+      }
+
+      updates.tags = updates.tags
+        .filter(tag => typeof tag === "string")
+        .map(tag => tag.trim())
+        .filter(Boolean);
+    }
+
+    if (
+      updates.resourceType !== undefined &&
+      !allowedTypes.includes(updates.resourceType)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid resource type"
+      });
+    }
+
+    if (updates.resourceUrl !== undefined) {
       let parsedUrl;
 
       try {
-        parsedUrl = new URL(resource.resourceUrl);
+        parsedUrl = new URL(updates.resourceUrl);
       } catch {
         return res.status(400).json({
           success: false,
@@ -269,19 +394,26 @@ const updateResource = async (req, res) => {
         });
       }
 
-      resource.resourceUrl = parsedUrl.toString();
+      updates.resourceUrl = parsedUrl.toString();
     }
 
-    await resource.save();
-    await resource.populate("uploadedBy", "name profileImage university");
+    const updatedResource = await prisma.resource.update({
+      where: {
+        id: resourceId
+      },
+      data: updates,
+      include: resourceInclude
+    });
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Resource updated successfully",
-      resource
+      resource: updatedResource
     });
   } catch (error) {
-    res.status(500).json({
+    console.error("Update resource error:", error);
+
+    return res.status(500).json({
       success: false,
       message: "Unable to update resource"
     });
@@ -292,14 +424,18 @@ const deleteResource = async (req, res) => {
   try {
     const { resourceId } = req.params;
 
-    if (!mongoose.Types.ObjectId.isValid(resourceId)) {
+    if (!isValidId(resourceId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid resource ID"
       });
     }
 
-    const resource = await Resource.findById(resourceId);
+    const resource = await prisma.resource.findUnique({
+      where: {
+        id: resourceId
+      }
+    });
 
     if (!resource) {
       return res.status(404).json({
@@ -309,7 +445,7 @@ const deleteResource = async (req, res) => {
     }
 
     if (
-      resource.uploadedBy.toString() !== req.user._id.toString() &&
+      resource.uploadedById !== req.user.id &&
       req.user.role !== "admin"
     ) {
       return res.status(403).json({
@@ -318,14 +454,20 @@ const deleteResource = async (req, res) => {
       });
     }
 
-    await resource.deleteOne();
+    await prisma.resource.delete({
+      where: {
+        id: resourceId
+      }
+    });
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Resource deleted successfully"
     });
   } catch (error) {
-    res.status(500).json({
+    console.error("Delete resource error:", error);
+
+    return res.status(500).json({
       success: false,
       message: "Unable to delete resource"
     });
@@ -336,16 +478,18 @@ const toggleBookmark = async (req, res) => {
   try {
     const { resourceId } = req.params;
 
-    if (!mongoose.Types.ObjectId.isValid(resourceId)) {
+    if (!isValidId(resourceId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid resource ID"
       });
     }
 
-    const resource = await Resource.findOne({
-      _id: resourceId,
-      isPublished: true
+    const resource = await prisma.resource.findFirst({
+      where: {
+        id: resourceId,
+        isPublished: true
+      }
     });
 
     if (!resource) {
@@ -355,28 +499,42 @@ const toggleBookmark = async (req, res) => {
       });
     }
 
-    const userId = req.user._id;
-    const alreadyBookmarked = resource.bookmarks.some(
-      id => id.toString() === userId.toString()
-    );
+    const existingBookmark = await prisma.resourceBookmark.findUnique({
+      where: {
+        resourceId_userId: {
+          resourceId,
+          userId: req.user.id
+        }
+      }
+    });
 
-    if (alreadyBookmarked) {
-      resource.bookmarks.pull(userId);
+    if (existingBookmark) {
+      await prisma.resourceBookmark.delete({
+        where: {
+          id: existingBookmark.id
+        }
+      });
     } else {
-      resource.bookmarks.addToSet(userId);
+      await prisma.resourceBookmark.create({
+        data: {
+          id: crypto.randomBytes(12).toString("hex"),
+          resourceId,
+          userId: req.user.id
+        }
+      });
     }
 
-    await resource.save();
-
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
-      bookmarked: !alreadyBookmarked,
-      message: alreadyBookmarked
+      bookmarked: !existingBookmark,
+      message: existingBookmark
         ? "Bookmark removed"
         : "Resource bookmarked successfully"
     });
   } catch (error) {
-    res.status(500).json({
+    console.error("Toggle bookmark error:", error);
+
+    return res.status(500).json({
       success: false,
       message: "Unable to update bookmark"
     });
@@ -385,20 +543,29 @@ const toggleBookmark = async (req, res) => {
 
 const getBookmarkedResources = async (req, res) => {
   try {
-    const resources = await Resource.find({
-      bookmarks: req.user._id,
-      isPublished: true
-    })
-      .populate("uploadedBy", "name profileImage university")
-      .select("-bookmarks")
-      .sort({ updatedAt: -1 });
+    const resources = await prisma.resource.findMany({
+      where: {
+        isPublished: true,
+        bookmarks: {
+          some: {
+            userId: req.user.id
+          }
+        }
+      },
+      include: resourceInclude,
+      orderBy: {
+        updatedAt: "desc"
+      }
+    });
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       resources
     });
   } catch (error) {
-    res.status(500).json({
+    console.error("Get bookmarked resources error:", error);
+
+    return res.status(500).json({
       success: false,
       message: "Unable to fetch bookmarked resources"
     });
@@ -409,37 +576,52 @@ const trackDownload = async (req, res) => {
   try {
     const { resourceId } = req.params;
 
-    if (!mongoose.Types.ObjectId.isValid(resourceId)) {
+    if (!isValidId(resourceId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid resource ID"
       });
     }
 
-    const resource = await Resource.findOneAndUpdate(
-      {
-        _id: resourceId,
+    const resource = await prisma.resource.updateMany({
+      where: {
+        id: resourceId,
         isPublished: true
       },
-      { $inc: { downloads: 1 } },
-      { new: true }
-    ).select("resourceUrl downloads");
+      data: {
+        downloads: {
+          increment: 1
+        }
+      }
+    });
 
-    if (!resource) {
+    if (resource.count === 0) {
       return res.status(404).json({
         success: false,
         message: "Resource not found"
       });
     }
 
-    res.status(200).json({
+    const updatedResource = await prisma.resource.findUnique({
+      where: {
+        id: resourceId
+      },
+      select: {
+        resourceUrl: true,
+        downloads: true
+      }
+    });
+
+    return res.status(200).json({
       success: true,
       message: "Download tracked",
-      resourceUrl: resource.resourceUrl,
-      downloads: resource.downloads
+      resourceUrl: updatedResource.resourceUrl,
+      downloads: updatedResource.downloads
     });
   } catch (error) {
-    res.status(500).json({
+    console.error("Track resource download error:", error);
+
+    return res.status(500).json({
       success: false,
       message: "Unable to track download"
     });
@@ -448,16 +630,23 @@ const trackDownload = async (req, res) => {
 
 const getMyResources = async (req, res) => {
   try {
-    const resources = await Resource.find({
-      uploadedBy: req.user._id
-    }).sort({ createdAt: -1 });
+    const resources = await prisma.resource.findMany({
+      where: {
+        uploadedById: req.user.id
+      },
+      orderBy: {
+        createdAt: "desc"
+      }
+    });
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       resources
     });
   } catch (error) {
-    res.status(500).json({
+    console.error("Get my resources error:", error);
+
+    return res.status(500).json({
       success: false,
       message: "Unable to fetch your resources"
     });

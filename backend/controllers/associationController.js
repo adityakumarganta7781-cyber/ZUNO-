@@ -1,13 +1,14 @@
 
-const mongoose = require("mongoose");
-const User = require("../models/User");
-const University = require("../models/University");
+const { prisma } = require("../config/prisma");
+
+const isValidId = (id) =>
+  typeof id === "string" && /^[a-fA-F0-9]{24}$/.test(id);
 
 const associateUniversity = async (req, res) => {
   try {
     const { universityId } = req.body;
 
-    if (!mongoose.Types.ObjectId.isValid(universityId)) {
+    if (!isValidId(universityId)) {
       return res.status(400).json({
         success: false,
         message: "A valid university ID is required"
@@ -21,9 +22,11 @@ const associateUniversity = async (req, res) => {
       });
     }
 
-    const university = await University.findOne({
-      _id: universityId,
-      isActive: true
+    const university = await prisma.university.findFirst({
+      where: {
+        id: universityId,
+        isActive: true
+      }
     });
 
     if (!university) {
@@ -33,27 +36,31 @@ const associateUniversity = async (req, res) => {
       });
     }
 
-    const user = await User.findByIdAndUpdate(
-      req.user._id,
-      {
-        universityId: university._id,
+    const user = await prisma.user.update({
+      where: {
+        id: req.user.id
+      },
+      data: {
+        universityId: university.id,
         university: university.name
       },
-      { new: true, runValidators: true }
-    ).select("-password");
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        university: true,
+        universityId: true
+      }
+    });
 
     return res.status(200).json({
       success: true,
       message: "University associated successfully",
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        university: user.university,
-        universityId: user.universityId
-      }
+      user
     });
   } catch (error) {
+    console.error("Associate university error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to associate university",
@@ -64,10 +71,27 @@ const associateUniversity = async (req, res) => {
 
 const getAssociatedUniversity = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id)
-      .populate("universityId", "name code country state city website logo");
+    const user = await prisma.user.findUnique({
+      where: {
+        id: req.user.id
+      },
+      select: {
+        universityRecord: {
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            country: true,
+            state: true,
+            city: true,
+            website: true,
+            logo: true
+          }
+        }
+      }
+    });
 
-    if (!user || !user.universityId) {
+    if (!user || !user.universityRecord) {
       return res.status(404).json({
         success: false,
         message: "No university associated with this student"
@@ -76,9 +100,11 @@ const getAssociatedUniversity = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      university: user.universityId
+      university: user.universityRecord
     });
   } catch (error) {
+    console.error("Get associated university error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to retrieve associated university",

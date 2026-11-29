@@ -1,4 +1,5 @@
-const User = require("../models/User");
+
+const { prisma } = require("../config/prisma");
 const cloudinary = require("../config/cloudinary");
 
 const defaultPreferences = {
@@ -16,7 +17,7 @@ const defaultPreferences = {
 const preferenceFields = Object.keys(defaultPreferences);
 
 const getUserData = (user) => ({
-  id: user._id,
+  id: user.id,
   name: user.name,
   username: user.username,
   email: user.email,
@@ -26,19 +27,26 @@ const getUserData = (user) => ({
   year: user.year,
   bio: user.bio,
   website: user.website,
-  skills: user.skills,
-  interests: user.interests,
+  skills: user.skills || [],
+  interests: user.interests || [],
   profileImage: user.profileImage,
   preferences: {
     ...defaultPreferences,
-    ...(user.preferences?.toObject?.() || user.preferences || {})
+    ...(user.preferences || {})
   },
   role: user.role
 });
 
+const getUserWithPreferences = async (userId) => {
+  return prisma.user.findUnique({
+    where: { id: userId },
+    include: { preferences: true }
+  });
+};
+
 exports.getProfile = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id);
+    const user = await getUserWithPreferences(req.user.id);
 
     if (!user) {
       return res.status(404).json({
@@ -63,7 +71,7 @@ exports.getProfile = async (req, res) => {
 
 exports.updateProfile = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id);
+    const user = await getUserWithPreferences(req.user.id);
 
     if (!user) {
       return res.status(404).json({
@@ -92,6 +100,8 @@ exports.updateProfile = async (req, res) => {
       website: 300
     };
 
+    const updateData = {};
+
     for (const field of stringFields) {
       if (req.body[field] !== undefined) {
         if (typeof req.body[field] !== "string") {
@@ -110,11 +120,16 @@ exports.updateProfile = async (req, res) => {
           });
         }
 
-        user[field] = value;
+        updateData[field] = value;
       }
     }
 
-    if (typeof user.name !== "string" || user.name.trim().length < 2) {
+    const updatedName = updateData.name ?? user.name;
+
+    if (
+      typeof updatedName !== "string" ||
+      updatedName.trim().length < 2
+    ) {
       return res.status(400).json({
         success: false,
         message: "Name must contain at least 2 characters"
@@ -124,7 +139,7 @@ exports.updateProfile = async (req, res) => {
     if (req.body.skills !== undefined) {
       if (
         !Array.isArray(req.body.skills) ||
-        !req.body.skills.every((item) => typeof item === "string")
+        !req.body.skills.every(item => typeof item === "string")
       ) {
         return res.status(400).json({
           success: false,
@@ -132,13 +147,13 @@ exports.updateProfile = async (req, res) => {
         });
       }
 
-      user.skills = req.body.skills;
+      updateData.skills = req.body.skills;
     }
 
     if (req.body.interests !== undefined) {
       if (
         !Array.isArray(req.body.interests) ||
-        !req.body.interests.every((item) => typeof item === "string")
+        !req.body.interests.every(item => typeof item === "string")
       ) {
         return res.status(400).json({
           success: false,
@@ -146,8 +161,10 @@ exports.updateProfile = async (req, res) => {
         });
       }
 
-      user.interests = req.body.interests;
+      updateData.interests = req.body.interests;
     }
+
+    let updatedPreferences = null;
 
     if (req.body.preferences !== undefined) {
       if (
@@ -161,12 +178,9 @@ exports.updateProfile = async (req, res) => {
         });
       }
 
-      const currentPreferences =
-        user.preferences?.toObject?.() || user.preferences || {};
-
-      const updatedPreferences = {
+      updatedPreferences = {
         ...defaultPreferences,
-        ...currentPreferences
+        ...(user.preferences || {})
       };
 
       for (const field of preferenceFields) {
@@ -197,19 +211,45 @@ exports.updateProfile = async (req, res) => {
           message: "Invalid language selection"
         });
       }
-
-      user.preferences = updatedPreferences;
     }
 
-    await user.save();
+    await prisma.$transaction(async (tx) => {
+      if (Object.keys(updateData).length > 0) {
+        await tx.user.update({
+          where: { id: req.user.id },
+          data: updateData
+        });
+      }
+
+      if (updatedPreferences) {
+        await tx.userPreference.upsert({
+          where: { userId: req.user.id },
+          create: {
+            id: require("crypto").randomBytes(12).toString("hex"),
+            userId: req.user.id,
+            ...updatedPreferences
+          },
+          update: updatedPreferences
+        });
+      }
+    });
+
+    const refreshedUser = await getUserWithPreferences(req.user.id);
 
     return res.status(200).json({
       success: true,
       message: "Settings updated successfully",
-      user: getUserData(user)
+      user: getUserData(refreshedUser)
     });
   } catch (error) {
     console.error("Update profile error:", error);
+
+    if (error.code === "P2002") {
+      return res.status(409).json({
+        success: false,
+        message: "Username is already taken"
+      });
+    }
 
     return res.status(500).json({
       success: false,
@@ -227,7 +267,9 @@ exports.uploadProfilePhoto = async (req, res) => {
       });
     }
 
-    const user = await User.findById(req.user._id);
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.id }
+    });
 
     if (!user) {
       return res.status(404).json({
@@ -265,14 +307,20 @@ exports.uploadProfilePhoto = async (req, res) => {
       uploadStream.end(req.file.buffer);
     });
 
-    user.profileImage = uploadResult.secure_url;
-
-    await user.save();
+    const updatedUser = await prisma.user.update({
+      where: { id: req.user.id },
+      data: {
+        profileImage: uploadResult.secure_url
+      },
+      include: {
+        preferences: true
+      }
+    });
 
     return res.status(200).json({
       success: true,
       message: "Profile photo updated successfully",
-      user: getUserData(user)
+      user: getUserData(updatedUser)
     });
   } catch (error) {
     console.error("Profile photo upload error:", error);

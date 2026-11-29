@@ -1,7 +1,5 @@
 
-const mongoose = require("mongoose");
-const User = require("../models/User");
-const University = require("../models/University");
+const { prisma } = require("../config/prisma");
 
 exports.getDashboardStats = async (req, res) => {
   try {
@@ -13,15 +11,48 @@ exports.getDashboardStats = async (req, res) => {
       inactiveStudents,
       recentUsers
     ] = await Promise.all([
-      User.countDocuments({ role: "student" }),
-      User.countDocuments({ role: "admin" }),
-      University.countDocuments({ isActive: true }),
-      User.countDocuments({ role: "student", isActive: { $ne: false } }),
-      User.countDocuments({ role: "student", isActive: false }),
-      User.find({ role: "student" })
-        .select("name email university course createdAt isActive")
-        .sort({ createdAt: -1 })
-        .limit(5)
+      prisma.user.count({
+        where: { role: "student" }
+      }),
+
+      prisma.user.count({
+        where: { role: "admin" }
+      }),
+
+      prisma.university.count({
+        where: { isActive: true }
+      }),
+
+      prisma.user.count({
+        where: {
+          role: "student",
+          isActive: true
+        }
+      }),
+
+      prisma.user.count({
+        where: {
+          role: "student",
+          isActive: false
+        }
+      }),
+
+      prisma.user.findMany({
+        where: { role: "student" },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          university: true,
+          course: true,
+          createdAt: true,
+          isActive: true
+        },
+        orderBy: {
+          createdAt: "desc"
+        },
+        take: 5
+      })
     ]);
 
     return res.status(200).json({
@@ -36,6 +67,8 @@ exports.getDashboardStats = async (req, res) => {
       recentUsers
     });
   } catch (error) {
+    console.error("Admin dashboard statistics error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to load dashboard statistics"
@@ -46,38 +79,95 @@ exports.getDashboardStats = async (req, res) => {
 exports.getAllStudents = async (req, res) => {
   try {
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
-    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 100);
+    const limit = Math.min(
+      Math.max(parseInt(req.query.limit, 10) || 10, 1),
+      100
+    );
+
     const search = String(req.query.search || "").trim();
     const status = req.query.status;
 
-    const filter = { role: "student" };
+    const filters = [
+      { role: "student" }
+    ];
 
     if (search) {
-      const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const regex = new RegExp(escapedSearch, "i");
-
-      filter.$or = [
-        { name: regex },
-        { email: regex },
-        { university: regex },
-        { course: regex }
-      ];
+      filters.push({
+        OR: [
+          {
+            name: {
+              contains: search,
+              mode: "insensitive"
+            }
+          },
+          {
+            email: {
+              contains: search,
+              mode: "insensitive"
+            }
+          },
+          {
+            university: {
+              contains: search,
+              mode: "insensitive"
+            }
+          },
+          {
+            course: {
+              contains: search,
+              mode: "insensitive"
+            }
+          }
+        ]
+      });
     }
 
     if (status === "active") {
-      filter.isActive = { $ne: false };
+      filters.push({ isActive: true });
     } else if (status === "inactive") {
-      filter.isActive = false;
+      filters.push({ isActive: false });
     }
 
+    const where = {
+      AND: filters
+    };
+
     const [students, total] = await Promise.all([
-      User.find(filter)
-        .select("-password")
-        .populate("universityId", "name code")
-        .sort({ createdAt: -1 })
-        .skip((page - 1) * limit)
-        .limit(limit),
-      User.countDocuments(filter)
+      prisma.user.findMany({
+        where,
+        select: {
+          id: true,
+          name: true,
+          username: true,
+          email: true,
+          phone: true,
+          university: true,
+          universityId: true,
+          course: true,
+          year: true,
+          bio: true,
+          skills: true,
+          interests: true,
+          profileImage: true,
+          role: true,
+          isActive: true,
+          createdAt: true,
+          universityRecord: {
+            select: {
+              id: true,
+              name: true,
+              code: true
+            }
+          }
+        },
+        orderBy: {
+          createdAt: "desc"
+        },
+        skip: (page - 1) * limit,
+        take: limit
+      }),
+
+      prisma.user.count({ where })
     ]);
 
     return res.status(200).json({
@@ -88,6 +178,8 @@ exports.getAllStudents = async (req, res) => {
       students
     });
   } catch (error) {
+    console.error("Get all students error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to retrieve students"
@@ -98,8 +190,9 @@ exports.getAllStudents = async (req, res) => {
 exports.updateStudentStatus = async (req, res) => {
   try {
     const { isActive } = req.body;
+    const studentId = req.params.id;
 
-    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    if (!/^[a-fA-F0-9]{24}$/.test(studentId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid student ID"
@@ -113,18 +206,56 @@ exports.updateStudentStatus = async (req, res) => {
       });
     }
 
-    const student = await User.findOneAndUpdate(
-      { _id: req.params.id, role: "student" },
-      { isActive },
-      { new: true, runValidators: true }
-    ).select("-password");
+    const existingStudent = await prisma.user.findFirst({
+      where: {
+        id: studentId,
+        role: "student"
+      },
+      select: {
+        id: true
+      }
+    });
 
-    if (!student) {
+    if (!existingStudent) {
       return res.status(404).json({
         success: false,
         message: "Student not found"
       });
     }
+
+    const student = await prisma.user.update({
+      where: {
+        id: studentId
+      },
+      data: {
+        isActive
+      },
+      select: {
+        id: true,
+        name: true,
+        username: true,
+        email: true,
+        phone: true,
+        university: true,
+        universityId: true,
+        course: true,
+        year: true,
+        bio: true,
+        skills: true,
+        interests: true,
+        profileImage: true,
+        role: true,
+        isActive: true,
+        createdAt: true,
+        universityRecord: {
+          select: {
+            id: true,
+            name: true,
+            code: true
+          }
+        }
+      }
+    });
 
     return res.status(200).json({
       success: true,
@@ -132,6 +263,8 @@ exports.updateStudentStatus = async (req, res) => {
       student
     });
   } catch (error) {
+    console.error("Update student status error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to update student status"

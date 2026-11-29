@@ -1,23 +1,45 @@
 
-const Notification = require("../models/Notification");
+const { prisma } = require("../config/prisma");
+const crypto = require("crypto");
 
 exports.getNotifications = async (req, res) => {
   try {
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
-    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
+    const limit = Math.min(
+      Math.max(parseInt(req.query.limit, 10) || 20, 1),
+      100
+    );
+
+    const where = {
+      recipientId: req.user.id
+    };
 
     const [notifications, total, unreadCount] = await Promise.all([
-      Notification.find({ recipient: req.user._id })
-        .populate("sender", "name profileImage")
-        .sort({ createdAt: -1 })
-        .skip((page - 1) * limit)
-        .limit(limit),
+      prisma.notification.findMany({
+        where,
+        include: {
+          sender: {
+            select: {
+              id: true,
+              name: true,
+              profileImage: true
+            }
+          }
+        },
+        orderBy: {
+          createdAt: "desc"
+        },
+        skip: (page - 1) * limit,
+        take: limit
+      }),
 
-      Notification.countDocuments({ recipient: req.user._id }),
+      prisma.notification.count({ where }),
 
-      Notification.countDocuments({
-        recipient: req.user._id,
-        isRead: false
+      prisma.notification.count({
+        where: {
+          ...where,
+          isRead: false
+        }
       })
     ]);
 
@@ -30,6 +52,8 @@ exports.getNotifications = async (req, res) => {
       notifications
     });
   } catch (error) {
+    console.error("Get notifications error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to retrieve notifications"
@@ -39,21 +63,37 @@ exports.getNotifications = async (req, res) => {
 
 exports.markNotificationRead = async (req, res) => {
   try {
-    const notification = await Notification.findOneAndUpdate(
-      {
-        _id: req.params.id,
-        recipient: req.user._id
+    const result = await prisma.notification.updateMany({
+      where: {
+        id: req.params.id,
+        recipientId: req.user.id
       },
-      { isRead: true },
-      { new: true }
-    );
+      data: {
+        isRead: true
+      }
+    });
 
-    if (!notification) {
+    if (result.count === 0) {
       return res.status(404).json({
         success: false,
         message: "Notification not found"
       });
     }
+
+    const notification = await prisma.notification.findUnique({
+      where: {
+        id: req.params.id
+      },
+      include: {
+        sender: {
+          select: {
+            id: true,
+            name: true,
+            profileImage: true
+          }
+        }
+      }
+    });
 
     return res.status(200).json({
       success: true,
@@ -61,6 +101,8 @@ exports.markNotificationRead = async (req, res) => {
       notification
     });
   } catch (error) {
+    console.error("Mark notification read error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to update notification"
@@ -70,16 +112,23 @@ exports.markNotificationRead = async (req, res) => {
 
 exports.markAllNotificationsRead = async (req, res) => {
   try {
-    await Notification.updateMany(
-      { recipient: req.user._id, isRead: false },
-      { isRead: true }
-    );
+    await prisma.notification.updateMany({
+      where: {
+        recipientId: req.user.id,
+        isRead: false
+      },
+      data: {
+        isRead: true
+      }
+    });
 
     return res.status(200).json({
       success: true,
       message: "All notifications marked as read"
     });
   } catch (error) {
+    console.error("Mark all notifications read error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to update notifications"
@@ -89,12 +138,14 @@ exports.markAllNotificationsRead = async (req, res) => {
 
 exports.deleteNotification = async (req, res) => {
   try {
-    const notification = await Notification.findOneAndDelete({
-      _id: req.params.id,
-      recipient: req.user._id
+    const result = await prisma.notification.deleteMany({
+      where: {
+        id: req.params.id,
+        recipientId: req.user.id
+      }
     });
 
-    if (!notification) {
+    if (result.count === 0) {
       return res.status(404).json({
         success: false,
         message: "Notification not found"
@@ -106,6 +157,8 @@ exports.deleteNotification = async (req, res) => {
       message: "Notification deleted successfully"
     });
   } catch (error) {
+    console.error("Delete notification error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to delete notification"
@@ -131,12 +184,25 @@ exports.createNotification = async (req, res) => {
       });
     }
 
-    const notification = await Notification.create({
-      recipient,
-      type: type || "system",
-      title,
-      message,
-      link: link || ""
+    const notification = await prisma.notification.create({
+      data: {
+        id: crypto.randomBytes(12).toString("hex"),
+        recipientId: recipient,
+        senderId: req.user.id,
+        type: type || "system",
+        title,
+        message,
+        link: link || ""
+      },
+      include: {
+        sender: {
+          select: {
+            id: true,
+            name: true,
+            profileImage: true
+          }
+        }
+      }
     });
 
     return res.status(201).json({
@@ -145,6 +211,8 @@ exports.createNotification = async (req, res) => {
       notification
     });
   } catch (error) {
+    console.error("Create notification error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to create notification"

@@ -1,100 +1,278 @@
 
-const mongoose = require("mongoose");
-const Community = require("../models/Community");
-const CommunityPost = require("../models/CommunityPost");
+const { prisma } = require("../config/prisma");
+const crypto = require("crypto");
+
+const getUserId = (req) => req.user?.id;
+
+const isAdmin = (req) => req.user?.role === "admin";
+
+const isValidId = (id) =>
+  typeof id === "string" && /^[a-fA-F0-9]{24}$/.test(id);
+
+const generateId = () => crypto.randomBytes(12).toString("hex");
+
+const sendError = (res, status, message) =>
+  res.status(status).json({ success: false, message });
+
+const communityInclude = {
+  createdBy: {
+    select: {
+      id: true,
+      name: true,
+      profileImage: true,
+      university: true
+    }
+  },
+  members: {
+    include: {
+      user: {
+        select: {
+          id: true,
+          name: true,
+          profileImage: true,
+          university: true
+        }
+      }
+    }
+  },
+  moderators: {
+    include: {
+      user: {
+        select: {
+          id: true,
+          name: true,
+          profileImage: true
+        }
+      }
+    }
+  },
+  _count: {
+    select: {
+      members: true,
+      posts: true
+    }
+  }
+};
+
+const formatCommunity = (community) => {
+  if (!community) return null;
+
+  const {
+    members = [],
+    moderators = [],
+    _count,
+    ...rest
+  } = community;
+
+  return {
+    ...rest,
+    members: members.map(item => item.user),
+    moderators: moderators.map(item => item.user),
+    memberCount: _count?.members ?? members.length,
+    postCount: _count?.posts ?? 0
+  };
+};
 
 const isMember = (community, userId) =>
-  community.members.some(id => id.toString() === userId.toString());
+  community.members.some(member => member.userId === userId);
 
 const isModerator = (community, userId) =>
-  community.moderators.some(id => id.toString() === userId.toString());
+  community.moderators.some(moderator => moderator.userId === userId);
 
 const canManage = (community, user) =>
-  community.createdBy.toString() === user._id.toString() ||
-  isModerator(community, user._id) ||
+  community.createdById === getUserId({ user }) ||
+  isModerator(community, user.id) ||
   user.role === "admin";
+
+const postInclude = {
+  author: {
+    select: {
+      id: true,
+      name: true,
+      profileImage: true,
+      university: true
+    }
+  },
+  likes: {
+    select: {
+      userId: true
+    }
+  },
+  comments: {
+    include: {
+      user: {
+        select: {
+          id: true,
+          name: true,
+          profileImage: true
+        }
+      }
+    },
+    orderBy: {
+      createdAt: "asc"
+    }
+  }
+};
+
+const formatPost = (post, userId) => ({
+  ...post,
+  likes: post.likes.map(like => like.userId),
+  likesCount: post.likes.length,
+  likedByMe: post.likes.some(like => like.userId === userId),
+  comments: post.comments
+});
 
 exports.createCommunity = async (req, res) => {
   try {
     const { name, description, category, coverImage, privacy } = req.body;
 
     if (!name?.trim() || !description?.trim() || !category?.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: "Name, description and category are required"
-      });
+      return sendError(
+        res,
+        400,
+        "Name, description and category are required"
+      );
     }
 
     if (privacy && !["public", "private"].includes(privacy)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid community privacy"
-      });
+      return sendError(res, 400, "Invalid community privacy");
     }
 
-    const community = await Community.create({
-      name: name.trim(),
-      description: description.trim(),
-      category: category.trim(),
-      coverImage: coverImage || "",
-      privacy: privacy || "public",
-      createdBy: req.user._id,
-      members: [req.user._id]
+    const community = await prisma.community.create({
+      data: {
+        id: generateId(),
+        name: name.trim(),
+        description: description.trim(),
+        category: category.trim(),
+        coverImage: coverImage || "",
+        privacy: privacy || "public",
+        createdById: getUserId(req),
+        members: {
+          create: {
+            id: generateId(),
+            userId: getUserId(req)
+          }
+        }
+      },
+      include: communityInclude
     });
 
-    await community.populate("createdBy", "name profileImage university");
-
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: "Community created successfully",
-      community
+      community: formatCommunity(community)
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: "Unable to create community"
-    });
+    console.error("Create community error:", error);
+    return sendError(res, 500, "Unable to create community");
   }
 };
 
 exports.getCommunities = async (req, res) => {
   try {
-    const { search = "", category = "", page = 1, limit = 12 } = req.query;
+    const {
+      search = "",
+      category = "",
+      page = 1,
+      limit = 12
+    } = req.query;
 
     const currentPage = Math.max(parseInt(page, 10) || 1, 1);
-    const pageLimit = Math.min(Math.max(parseInt(limit, 10) || 12, 1), 50);
+    const pageLimit = Math.min(
+      Math.max(parseInt(limit, 10) || 12, 1),
+      50
+    );
 
-    const filter = { isActive: true };
+    const userId = getUserId(req);
+
+    const where = {
+      isActive: true,
+      OR: [
+        { privacy: "public" },
+        {
+          privacy: "private",
+          members: {
+            some: { userId }
+          }
+        }
+      ]
+    };
 
     if (search.trim()) {
-      filter.$text = { $search: search.trim() };
+      where.AND = [
+        {
+          OR: [
+            {
+              name: {
+                contains: search.trim(),
+                mode: "insensitive"
+              }
+            },
+            {
+              description: {
+                contains: search.trim(),
+                mode: "insensitive"
+              }
+            },
+            {
+              category: {
+                contains: search.trim(),
+                mode: "insensitive"
+              }
+            }
+          ]
+        }
+      ];
     }
 
     if (category.trim()) {
-      filter.category = new RegExp(
-        category.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
-        "i"
-      );
+      where.category = {
+        contains: category.trim(),
+        mode: "insensitive"
+      };
     }
 
-    filter.$or = [
-      { privacy: "public" },
-      { privacy: "private", members: req.user._id }
-    ];
-
     const [communities, total] = await Promise.all([
-      Community.find(filter)
-        .populate("createdBy", "name profileImage")
-        .select("-joinRequests")
-        .sort({ createdAt: -1 })
-        .skip((currentPage - 1) * pageLimit)
-        .limit(pageLimit),
-      Community.countDocuments(filter)
+      prisma.community.findMany({
+        where,
+        include: {
+          createdBy: {
+            select: {
+              id: true,
+              name: true,
+              profileImage: true
+            }
+          },
+          members: {
+            where: { userId },
+            select: { userId: true }
+          },
+          _count: {
+            select: {
+              members: true,
+              posts: true
+            }
+          }
+        },
+        orderBy: {
+          createdAt: "desc"
+        },
+        skip: (currentPage - 1) * pageLimit,
+        take: pageLimit
+      }),
+      prisma.community.count({ where })
     ]);
 
-    res.json({
+    return res.json({
       success: true,
-      communities,
+      communities: communities.map(community => ({
+        ...community,
+        isMember: community.members.length > 0,
+        members: undefined,
+        memberCount: community._count.members,
+        postCount: community._count.posts,
+        _count: undefined
+      })),
       pagination: {
         total,
         page: currentPage,
@@ -103,10 +281,8 @@ exports.getCommunities = async (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: "Unable to fetch communities"
-    });
+    console.error("Get communities error:", error);
+    return sendError(res, 500, "Unable to fetch communities");
   }
 };
 
@@ -114,75 +290,90 @@ exports.getCommunityById = async (req, res) => {
   try {
     const { communityId } = req.params;
 
-    if (!mongoose.Types.ObjectId.isValid(communityId)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid community ID"
-      });
+    if (!isValidId(communityId)) {
+      return sendError(res, 400, "Invalid community ID");
     }
 
-    const community = await Community.findOne({
-      _id: communityId,
-      isActive: true
-    })
-      .populate("createdBy", "name profileImage university")
-      .populate("members", "name profileImage university")
-      .populate("moderators", "name profileImage");
+    const community = await prisma.community.findFirst({
+      where: {
+        id: communityId,
+        isActive: true
+      },
+      include: communityInclude
+    });
 
     if (!community) {
-      return res.status(404).json({
-        success: false,
-        message: "Community not found"
-      });
+      return sendError(res, 404, "Community not found");
     }
 
-    if (community.privacy === "private" && !isMember(community, req.user._id) && req.user.role !== "admin") {
-      return res.status(403).json({
-        success: false,
-        message: "You must be a member to view this private community"
-      });
+    const userId = getUserId(req);
+
+    if (
+      community.privacy === "private" &&
+      !isMember(community, userId) &&
+      !isAdmin(req)
+    ) {
+      return sendError(
+        res,
+        403,
+        "You must be a member to view this private community"
+      );
     }
 
-    res.json({ success: true, community });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: "Unable to fetch community"
+    return res.json({
+      success: true,
+      community: formatCommunity(community)
     });
+  } catch (error) {
+    console.error("Get community error:", error);
+    return sendError(res, 500, "Unable to fetch community");
   }
 };
 
 exports.joinCommunity = async (req, res) => {
   try {
-    const community = await Community.findOne({
-      _id: req.params.communityId,
-      isActive: true
+    const { communityId } = req.params;
+    const userId = getUserId(req);
+
+    if (!isValidId(communityId)) {
+      return sendError(res, 400, "Invalid community ID");
+    }
+
+    const community = await prisma.community.findFirst({
+      where: {
+        id: communityId,
+        isActive: true
+      },
+      include: {
+        members: {
+          where: { userId }
+        },
+        joinRequests: {
+          where: { userId }
+        }
+      }
     });
 
     if (!community) {
-      return res.status(404).json({
-        success: false,
-        message: "Community not found"
-      });
+      return sendError(res, 404, "Community not found");
     }
 
-    if (isMember(community, req.user._id)) {
-      return res.status(409).json({
-        success: false,
-        message: "You are already a member"
-      });
+    if (community.members.length > 0) {
+      return sendError(res, 409, "You are already a member");
     }
 
     if (community.privacy === "private") {
-      if (community.joinRequests.some(id => id.toString() === req.user._id.toString())) {
-        return res.status(409).json({
-          success: false,
-          message: "Join request already submitted"
-        });
+      if (community.joinRequests.length > 0) {
+        return sendError(res, 409, "Join request already submitted");
       }
 
-      community.joinRequests.addToSet(req.user._id);
-      await community.save();
+      await prisma.communityJoinRequest.create({
+        data: {
+          id: generateId(),
+          communityId,
+          userId
+        }
+      });
 
       return res.json({
         success: true,
@@ -190,173 +381,236 @@ exports.joinCommunity = async (req, res) => {
       });
     }
 
-    community.members.addToSet(req.user._id);
-    await community.save();
+    await prisma.communityMember.create({
+      data: {
+        id: generateId(),
+        communityId,
+        userId
+      }
+    });
 
-    res.json({
+    return res.json({
       success: true,
       message: "Joined community successfully"
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: "Unable to join community"
-    });
+    if (error.code === "P2002") {
+      return sendError(res, 409, "You are already a member or have requested to join");
+    }
+
+    console.error("Join community error:", error);
+    return sendError(res, 500, "Unable to join community");
   }
 };
 
 exports.leaveCommunity = async (req, res) => {
   try {
-    const community = await Community.findById(req.params.communityId);
+    const { communityId } = req.params;
+    const userId = getUserId(req);
+
+    if (!isValidId(communityId)) {
+      return sendError(res, 400, "Invalid community ID");
+    }
+
+    const community = await prisma.community.findUnique({
+      where: { id: communityId }
+    });
 
     if (!community) {
-      return res.status(404).json({
-        success: false,
-        message: "Community not found"
-      });
+      return sendError(res, 404, "Community not found");
     }
 
-    if (community.createdBy.toString() === req.user._id.toString()) {
-      return res.status(400).json({
-        success: false,
-        message: "Community creator cannot leave. Transfer ownership or delete the community."
-      });
+    if (community.createdById === userId) {
+      return sendError(
+        res,
+        400,
+        "Community creator cannot leave. Transfer ownership or delete the community."
+      );
     }
 
-    community.members.pull(req.user._id);
-    community.moderators.pull(req.user._id);
-    community.joinRequests.pull(req.user._id);
+    await prisma.$transaction([
+      prisma.communityMember.deleteMany({
+        where: { communityId, userId }
+      }),
+      prisma.communityModerator.deleteMany({
+        where: { communityId, userId }
+      }),
+      prisma.communityJoinRequest.deleteMany({
+        where: { communityId, userId }
+      })
+    ]);
 
-    await community.save();
-
-    res.json({
+    return res.json({
       success: true,
       message: "Left community successfully"
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: "Unable to leave community"
-    });
+    console.error("Leave community error:", error);
+    return sendError(res, 500, "Unable to leave community");
   }
 };
 
 exports.getJoinRequests = async (req, res) => {
   try {
-    const community = await Community.findById(req.params.communityId)
-      .populate("joinRequests", "name email profileImage university");
+    const { communityId } = req.params;
+
+    if (!isValidId(communityId)) {
+      return sendError(res, 400, "Invalid community ID");
+    }
+
+    const community = await prisma.community.findUnique({
+      where: { id: communityId },
+      include: {
+        moderators: true
+      }
+    });
 
     if (!community) {
-      return res.status(404).json({
-        success: false,
-        message: "Community not found"
-      });
+      return sendError(res, 404, "Community not found");
     }
 
     if (!canManage(community, req.user)) {
-      return res.status(403).json({
-        success: false,
-        message: "Not authorized"
-      });
+      return sendError(res, 403, "Not authorized");
     }
 
-    res.json({
+    const requests = await prisma.communityJoinRequest.findMany({
+      where: { communityId },
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            profileImage: true,
+            university: true
+          }
+        }
+      },
+      orderBy: {
+        createdAt: "asc"
+      }
+    });
+
+    return res.json({
       success: true,
-      requests: community.joinRequests
+      requests: requests.map(request => request.user)
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: "Unable to fetch join requests"
-    });
+    console.error("Get join requests error:", error);
+    return sendError(res, 500, "Unable to fetch join requests");
   }
 };
 
 exports.respondToJoinRequest = async (req, res) => {
   try {
-    const { userId } = req.params;
+    const { communityId, userId } = req.params;
     const { action } = req.body;
 
-    if (!mongoose.Types.ObjectId.isValid(userId)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid user ID"
-      });
+    if (!isValidId(communityId) || !isValidId(userId)) {
+      return sendError(res, 400, "Invalid community or user ID");
     }
 
     if (!["accept", "reject"].includes(action)) {
-      return res.status(400).json({
-        success: false,
-        message: "Action must be accept or reject"
-      });
+      return sendError(res, 400, "Action must be accept or reject");
     }
 
-    const community = await Community.findById(req.params.communityId);
+    const community = await prisma.community.findUnique({
+      where: { id: communityId },
+      include: {
+        moderators: true
+      }
+    });
 
     if (!community) {
-      return res.status(404).json({
-        success: false,
-        message: "Community not found"
-      });
+      return sendError(res, 404, "Community not found");
     }
 
     if (!canManage(community, req.user)) {
-      return res.status(403).json({
-        success: false,
-        message: "Not authorized"
+      return sendError(res, 403, "Not authorized");
+    }
+
+    const request = await prisma.communityJoinRequest.findUnique({
+      where: {
+        communityId_userId: {
+          communityId,
+          userId
+        }
+      }
+    });
+
+    if (!request) {
+      return sendError(res, 404, "Join request not found");
+    }
+
+    await prisma.$transaction(async tx => {
+      await tx.communityJoinRequest.delete({
+        where: {
+          communityId_userId: {
+            communityId,
+            userId
+          }
+        }
       });
-    }
 
-    const requested = community.joinRequests.some(
-      id => id.toString() === userId
-    );
+      if (action === "accept") {
+        await tx.communityMember.upsert({
+          where: {
+            communityId_userId: {
+              communityId,
+              userId
+            }
+          },
+          create: {
+            id: generateId(),
+            communityId,
+            userId
+          },
+          update: {}
+        });
+      }
+    });
 
-    if (!requested) {
-      return res.status(404).json({
-        success: false,
-        message: "Join request not found"
-      });
-    }
-
-    community.joinRequests.pull(userId);
-
-    if (action === "accept") {
-      community.members.addToSet(userId);
-    }
-
-    await community.save();
-
-    res.json({
+    return res.json({
       success: true,
       message: `Join request ${action}ed`
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: "Unable to process join request"
-    });
+    console.error("Respond to join request error:", error);
+    return sendError(res, 500, "Unable to process join request");
   }
 };
 
 exports.createPost = async (req, res) => {
   try {
-    const community = await Community.findOne({
-      _id: req.params.communityId,
-      isActive: true
+    const { communityId } = req.params;
+    const userId = getUserId(req);
+
+    if (!isValidId(communityId)) {
+      return sendError(res, 400, "Invalid community ID");
+    }
+
+    const community = await prisma.community.findFirst({
+      where: {
+        id: communityId,
+        isActive: true
+      },
+      include: {
+        members: {
+          where: { userId }
+        }
+      }
     });
 
     if (!community) {
-      return res.status(404).json({
-        success: false,
-        message: "Community not found"
-      });
+      return sendError(res, 404, "Community not found");
     }
 
-    if (!isMember(community, req.user._id) && req.user.role !== "admin") {
-      return res.status(403).json({
-        success: false,
-        message: "Join the community before posting"
-      });
+    if (community.members.length === 0 && !isAdmin(req)) {
+      return sendError(
+        res,
+        403,
+        "Join the community before posting"
+      );
     }
 
     const content = typeof req.body.content === "string"
@@ -364,71 +618,96 @@ exports.createPost = async (req, res) => {
       : "";
 
     if (!content || content.length > 5000) {
-      return res.status(400).json({
-        success: false,
-        message: "Post must contain 1 to 5000 characters"
-      });
+      return sendError(
+        res,
+        400,
+        "Post must contain 1 to 5000 characters"
+      );
     }
 
-    const post = await CommunityPost.create({
-      community: community._id,
-      author: req.user._id,
-      content,
-      image: req.body.image || ""
+    const post = await prisma.communityPost.create({
+      data: {
+        id: generateId(),
+        communityId,
+        authorId: userId,
+        content,
+        image: req.body.image || ""
+      },
+      include: postInclude
     });
 
-    await post.populate("author", "name profileImage university");
-
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: "Post created successfully",
-      post
+      post: formatPost(post, userId)
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: "Unable to create post"
-    });
+    console.error("Create post error:", error);
+    return sendError(res, 500, "Unable to create post");
   }
 };
 
 exports.getPosts = async (req, res) => {
   try {
-    const community = await Community.findOne({
-      _id: req.params.communityId,
-      isActive: true
+    const { communityId } = req.params;
+    const userId = getUserId(req);
+
+    if (!isValidId(communityId)) {
+      return sendError(res, 400, "Invalid community ID");
+    }
+
+    const community = await prisma.community.findFirst({
+      where: {
+        id: communityId,
+        isActive: true
+      },
+      include: {
+        members: {
+          where: { userId }
+        }
+      }
     });
 
     if (!community) {
-      return res.status(404).json({
-        success: false,
-        message: "Community not found"
-      });
+      return sendError(res, 404, "Community not found");
     }
 
-    if (community.privacy === "private" && !isMember(community, req.user._id) && req.user.role !== "admin") {
-      return res.status(403).json({
-        success: false,
-        message: "You must be a member to view posts"
-      });
+    if (
+      community.privacy === "private" &&
+      community.members.length === 0 &&
+      !isAdmin(req)
+    ) {
+      return sendError(
+        res,
+        403,
+        "You must be a member to view posts"
+      );
     }
 
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
-    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 50);
+    const limit = Math.min(
+      Math.max(parseInt(req.query.limit, 10) || 20, 1),
+      50
+    );
+
+    const where = { communityId };
 
     const [posts, total] = await Promise.all([
-      CommunityPost.find({ community: community._id })
-        .populate("author", "name profileImage university")
-        .populate("comments.user", "name profileImage")
-        .sort({ createdAt: -1 })
-        .skip((page - 1) * limit)
-        .limit(limit),
-      CommunityPost.countDocuments({ community: community._id })
+      prisma.communityPost.findMany({
+        where,
+        include: postInclude,
+        orderBy: {
+          createdAt: "desc"
+        },
+        skip: (page - 1) * limit,
+        take: limit
+      }),
+      prisma.communityPost.count({ where })
     ]);
 
-    res.json({
+    return res.json({
       success: true,
-      posts,
+      posts: posts.map(post => formatPost(post, userId)),
       pagination: {
         total,
         page,
@@ -437,142 +716,221 @@ exports.getPosts = async (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: "Unable to fetch posts"
-    });
+    console.error("Get posts error:", error);
+    return sendError(res, 500, "Unable to fetch posts");
   }
 };
 
 exports.toggleLike = async (req, res) => {
   try {
-    const post = await CommunityPost.findById(req.params.postId);
+    const { postId } = req.params;
+    const userId = getUserId(req);
+
+    if (!isValidId(postId)) {
+      return sendError(res, 400, "Invalid post ID");
+    }
+
+    const post = await prisma.communityPost.findUnique({
+      where: { id: postId },
+      include: {
+        community: {
+          include: {
+            members: {
+              where: { userId }
+            }
+          }
+        }
+      }
+    });
 
     if (!post) {
-      return res.status(404).json({
-        success: false,
-        message: "Post not found"
-      });
+      return sendError(res, 404, "Post not found");
     }
 
-    const community = await Community.findById(post.community);
-
-    if (!community || (!isMember(community, req.user._id) && req.user.role !== "admin")) {
-      return res.status(403).json({
-        success: false,
-        message: "Not authorized to like this post"
-      });
+    if (
+      post.community.members.length === 0 &&
+      !isAdmin(req)
+    ) {
+      return sendError(
+        res,
+        403,
+        "Not authorized to like this post"
+      );
     }
 
-    const alreadyLiked = post.likes.some(
-      id => id.toString() === req.user._id.toString()
-    );
+    const existingLike = await prisma.communityPostLike.findUnique({
+      where: {
+        postId_userId: {
+          postId,
+          userId
+        }
+      }
+    });
 
-    if (alreadyLiked) {
-      post.likes.pull(req.user._id);
+    let liked;
+
+    if (existingLike) {
+      await prisma.communityPostLike.delete({
+        where: {
+          postId_userId: {
+            postId,
+            userId
+          }
+        }
+      });
+      liked = false;
     } else {
-      post.likes.addToSet(req.user._id);
+      await prisma.communityPostLike.create({
+        data: {
+          id: generateId(),
+          postId,
+          userId
+        }
+      });
+      liked = true;
     }
 
-    await post.save();
+    const likesCount = await prisma.communityPostLike.count({
+      where: { postId }
+    });
 
-    res.json({
+    return res.json({
       success: true,
-      liked: !alreadyLiked,
-      likesCount: post.likes.length
+      liked,
+      likesCount
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: "Unable to update like"
-    });
+    if (error.code === "P2002") {
+      return sendError(res, 409, "Post already liked");
+    }
+
+    console.error("Toggle like error:", error);
+    return sendError(res, 500, "Unable to update like");
   }
 };
 
 exports.addComment = async (req, res) => {
   try {
-    const post = await CommunityPost.findById(req.params.postId);
+    const { postId } = req.params;
+    const userId = getUserId(req);
+
+    if (!isValidId(postId)) {
+      return sendError(res, 400, "Invalid post ID");
+    }
+
+    const post = await prisma.communityPost.findUnique({
+      where: { id: postId },
+      include: {
+        community: {
+          include: {
+            members: {
+              where: { userId }
+            }
+          }
+        }
+      }
+    });
 
     if (!post) {
-      return res.status(404).json({
-        success: false,
-        message: "Post not found"
-      });
+      return sendError(res, 404, "Post not found");
     }
 
-    const community = await Community.findById(post.community);
-
-    if (!community || (!isMember(community, req.user._id) && req.user.role !== "admin")) {
-      return res.status(403).json({
-        success: false,
-        message: "Not authorized to comment"
-      });
+    if (
+      post.community.members.length === 0 &&
+      !isAdmin(req)
+    ) {
+      return sendError(
+        res,
+        403,
+        "Not authorized to comment"
+      );
     }
 
-    const text = typeof req.body.text === "string"
+    const commentText = typeof req.body.text === "string"
       ? req.body.text.trim()
       : "";
 
-    if (!text || text.length > 1000) {
-      return res.status(400).json({
-        success: false,
-        message: "Comment must contain 1 to 1000 characters"
-      });
+    if (!commentText || commentText.length > 1000) {
+      return sendError(
+        res,
+        400,
+        "Comment must contain 1 to 1000 characters"
+      );
     }
 
-    post.comments.push({
-      user: req.user._id,
-      text
+    await prisma.communityPostComment.create({
+      data: {
+        id: generateId(),
+        postId,
+        userId,
+        text: commentText
+      }
     });
 
-    await post.save();
-    await post.populate("comments.user", "name profileImage");
+    const comments = await prisma.communityPostComment.findMany({
+      where: { postId },
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            profileImage: true
+          }
+        }
+      },
+      orderBy: {
+        createdAt: "asc"
+      }
+    });
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: "Comment added successfully",
-      comments: post.comments
+      comments
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: "Unable to add comment"
-    });
+    console.error("Add comment error:", error);
+    return sendError(res, 500, "Unable to add comment");
   }
 };
 
 exports.deleteCommunity = async (req, res) => {
   try {
-    const community = await Community.findById(req.params.communityId);
+    const { communityId } = req.params;
+
+    if (!isValidId(communityId)) {
+      return sendError(res, 400, "Invalid community ID");
+    }
+
+    const community = await prisma.community.findUnique({
+      where: { id: communityId }
+    });
 
     if (!community) {
-      return res.status(404).json({
-        success: false,
-        message: "Community not found"
-      });
+      return sendError(res, 404, "Community not found");
     }
 
     if (
-      community.createdBy.toString() !== req.user._id.toString() &&
-      req.user.role !== "admin"
+      community.createdById !== getUserId(req) &&
+      !isAdmin(req)
     ) {
-      return res.status(403).json({
-        success: false,
-        message: "Only the creator or admin can delete this community"
-      });
+      return sendError(
+        res,
+        403,
+        "Only the creator or admin can delete this community"
+      );
     }
 
-    await CommunityPost.deleteMany({ community: community._id });
-    await community.deleteOne();
+    await prisma.community.delete({
+      where: { id: communityId }
+    });
 
-    res.json({
+    return res.json({
       success: true,
       message: "Community and its posts deleted successfully"
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: "Unable to delete community"
-    });
+    console.error("Delete community error:", error);
+    return sendError(res, 500, "Unable to delete community");
   }
 };

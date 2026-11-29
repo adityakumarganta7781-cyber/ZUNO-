@@ -1,5 +1,9 @@
 
-const University = require("../models/University");
+const crypto = require("crypto");
+const { prisma } = require("../config/prisma");
+
+const isValidId = (id) =>
+  typeof id === "string" && /^[a-fA-F0-9]{24}$/.test(id);
 
 exports.createUniversity = async (req, res) => {
   try {
@@ -12,8 +16,10 @@ exports.createUniversity = async (req, res) => {
       });
     }
 
-    const existing = await University.findOne({
-      code: code.toUpperCase()
+    const normalizedCode = code.toUpperCase();
+
+    const existing = await prisma.university.findUnique({
+      where: { code: normalizedCode }
     });
 
     if (existing) {
@@ -23,15 +29,45 @@ exports.createUniversity = async (req, res) => {
       });
     }
 
-    const university = await University.create(req.body);
+    const university = await prisma.university.create({
+      data: {
+        id: crypto.randomBytes(12).toString("hex"),
+        name,
+        code: normalizedCode,
+        country,
+        state: req.body.state,
+        city: req.body.city,
+        district: req.body.district,
+        category: req.body.category,
+        institutionType: req.body.institutionType,
+        ownership: req.body.ownership,
+        courses: req.body.courses || [],
+        admissionExams: req.body.admissionExams || [],
+        accreditation: req.body.accreditation || [],
+        website: req.body.website,
+        logo: req.body.logo,
+        description: req.body.description,
+        establishedYear: req.body.establishedYear,
+        isActive: req.body.isActive ?? true
+      }
+    });
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: "University created successfully",
       university
     });
   } catch (error) {
-    res.status(500).json({
+    console.error("Create university error:", error);
+
+    if (error.code === "P2002") {
+      return res.status(409).json({
+        success: false,
+        message: "University code already exists"
+      });
+    }
+
+    return res.status(500).json({
       success: false,
       message: "Unable to create university"
     });
@@ -40,17 +76,20 @@ exports.createUniversity = async (req, res) => {
 
 exports.getUniversities = async (req, res) => {
   try {
-    const universities = await University.find({
-      isActive: true
-    }).sort({ name: 1 });
+    const universities = await prisma.university.findMany({
+      where: { isActive: true },
+      orderBy: { name: "asc" }
+    });
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       count: universities.length,
       universities
     });
   } catch (error) {
-    res.status(500).json({
+    console.error("Get universities error:", error);
+
+    return res.status(500).json({
       success: false,
       message: "Unable to fetch universities"
     });
@@ -59,9 +98,20 @@ exports.getUniversities = async (req, res) => {
 
 exports.getUniversityById = async (req, res) => {
   try {
-    const university = await University.findOne({
-      _id: req.params.id,
-      isActive: true
+    const { id } = req.params;
+
+    if (!isValidId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid university ID"
+      });
+    }
+
+    const university = await prisma.university.findFirst({
+      where: {
+        id,
+        isActive: true
+      }
     });
 
     if (!university) {
@@ -71,20 +121,31 @@ exports.getUniversityById = async (req, res) => {
       });
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       university
     });
   } catch (error) {
-    res.status(400).json({
+    console.error("Get university error:", error);
+
+    return res.status(500).json({
       success: false,
-      message: "Invalid university ID"
+      message: "Unable to fetch university"
     });
   }
 };
 
 exports.updateUniversity = async (req, res) => {
   try {
+    const { id } = req.params;
+
+    if (!isValidId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid university ID"
+      });
+    }
+
     const allowedFields = [
       "name",
       "country",
@@ -105,26 +166,27 @@ exports.updateUniversity = async (req, res) => {
       }
     }
 
-    const university = await University.findByIdAndUpdate(
-      req.params.id,
-      updates,
-      { new: true, runValidators: true }
-    );
+    const university = await prisma.university.update({
+      where: { id },
+      data: updates
+    });
 
-    if (!university) {
+    return res.status(200).json({
+      success: true,
+      message: "University updated successfully",
+      university
+    });
+  } catch (error) {
+    console.error("Update university error:", error);
+
+    if (error.code === "P2025") {
       return res.status(404).json({
         success: false,
         message: "University not found"
       });
     }
 
-    res.status(200).json({
-      success: true,
-      message: "University updated successfully",
-      university
-    });
-  } catch (error) {
-    res.status(400).json({
+    return res.status(400).json({
       success: false,
       message: "University update failed"
     });
@@ -133,25 +195,35 @@ exports.updateUniversity = async (req, res) => {
 
 exports.deleteUniversity = async (req, res) => {
   try {
-    const university = await University.findByIdAndUpdate(
-      req.params.id,
-      { isActive: false },
-      { new: true }
-    );
+    const { id } = req.params;
 
-    if (!university) {
+    if (!isValidId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid university ID"
+      });
+    }
+
+    const university = await prisma.university.update({
+      where: { id },
+      data: { isActive: false }
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "University deactivated successfully"
+    });
+  } catch (error) {
+    console.error("Delete university error:", error);
+
+    if (error.code === "P2025") {
       return res.status(404).json({
         success: false,
         message: "University not found"
       });
     }
 
-    res.status(200).json({
-      success: true,
-      message: "University deactivated successfully"
-    });
-  } catch (error) {
-    res.status(400).json({
+    return res.status(400).json({
       success: false,
       message: "University deletion failed"
     });

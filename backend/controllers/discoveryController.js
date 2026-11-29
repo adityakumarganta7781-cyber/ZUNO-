@@ -1,21 +1,5 @@
 
-const User = require("../models/User");
-const Connection = require("../models/Connection");
-
-const publicFields = [
-  "name",
-  "university",
-  "course",
-  "year",
-  "skills",
-  "interests",
-  "profilePicture",
-  "bio"
-].join(" ");
-
-const escapeRegex = (value) => {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-};
+const { prisma } = require("../config/prisma");
 
 exports.discoverStudents = async (req, res) => {
   try {
@@ -29,7 +13,7 @@ exports.discoverStudents = async (req, res) => {
       limit = 12
     } = req.query;
 
-    const currentUserId = req.user?._id;
+    const currentUserId = req.user?.id;
 
     if (!currentUserId) {
       return res.status(401).json({
@@ -38,115 +22,139 @@ exports.discoverStudents = async (req, res) => {
       });
     }
 
-    const currentUserIdString = currentUserId.toString();
-
     const currentPage = Math.max(parseInt(page, 10) || 1, 1);
     const pageLimit = Math.min(
       Math.max(parseInt(limit, 10) || 12, 1),
       50
     );
 
-    const filter = {
-      _id: { $ne: currentUserId },
-      role: "student",
-      isActive: { $ne: false }
-    };
+    const filters = [
+      { id: { not: currentUserId } },
+      { role: "student" },
+      { isActive: true }
+    ];
 
     if (search.trim()) {
-      const pattern = new RegExp(escapeRegex(search.trim()), "i");
+      const term = search.trim();
 
-      filter.$or = [
-        { name: pattern },
-        { university: pattern },
-        { course: pattern },
-        { skills: pattern },
-        { interests: pattern }
-      ];
+      filters.push({
+        OR: [
+          { name: { contains: term, mode: "insensitive" } },
+          { university: { contains: term, mode: "insensitive" } },
+          { course: { contains: term, mode: "insensitive" } },
+          { skills: { has: term } },
+          { interests: { has: term } }
+        ]
+      });
     }
 
     if (university.trim()) {
-      filter.university = new RegExp(
-        escapeRegex(university.trim()),
-        "i"
-      );
+      filters.push({
+        university: {
+          contains: university.trim(),
+          mode: "insensitive"
+        }
+      });
     }
 
     if (course.trim()) {
-      filter.course = new RegExp(
-        escapeRegex(course.trim()),
-        "i"
-      );
+      filters.push({
+        course: {
+          contains: course.trim(),
+          mode: "insensitive"
+        }
+      });
     }
 
     if (skill.trim()) {
-      filter.skills = new RegExp(
-        escapeRegex(skill.trim()),
-        "i"
-      );
+      filters.push({
+        skills: {
+          has: skill.trim()
+        }
+      });
     }
 
     if (interest.trim()) {
-      filter.interests = new RegExp(
-        escapeRegex(interest.trim()),
-        "i"
-      );
+      filters.push({
+        interests: {
+          has: interest.trim()
+        }
+      });
     }
 
-    const [students, total] = await Promise.all([
-      User.find(filter)
-        .select(publicFields)
-        .sort({ createdAt: -1 })
-        .skip((currentPage - 1) * pageLimit)
-        .limit(pageLimit),
+    const where = {
+      AND: filters
+    };
 
-      User.countDocuments(filter)
+    const [students, total] = await Promise.all([
+      prisma.user.findMany({
+        where,
+        select: {
+          id: true,
+          name: true,
+          university: true,
+          course: true,
+          year: true,
+          skills: true,
+          interests: true,
+          profileImage: true,
+          bio: true
+        },
+        orderBy: {
+          createdAt: "desc"
+        },
+        skip: (currentPage - 1) * pageLimit,
+        take: pageLimit
+      }),
+
+      prisma.user.count({ where })
     ]);
 
-    const studentIds = students.map(student => student._id);
+    const studentIds = students.map(student => student.id);
 
-    const connections = await Connection.find({
-      $or: [
-        {
-          requester: currentUserId,
-          recipient: { $in: studentIds }
-        },
-        {
-          recipient: currentUserId,
-          requester: { $in: studentIds }
-        }
-      ]
-    }).select("requester recipient status");
+    const connections = studentIds.length
+      ? await prisma.connection.findMany({
+          where: {
+            OR: [
+              {
+                requesterId: currentUserId,
+                recipientId: { in: studentIds }
+              },
+              {
+                recipientId: currentUserId,
+                requesterId: { in: studentIds }
+              }
+            ]
+          },
+          select: {
+            requesterId: true,
+            recipientId: true,
+            status: true
+          }
+        })
+      : [];
 
     const connectionMap = new Map();
 
     connections.forEach(connection => {
-      const requesterId = connection.requester.toString();
-      const recipientId = connection.recipient.toString();
-
       const otherId =
-        requesterId === currentUserIdString
-          ? recipientId
-          : requesterId;
+        connection.requesterId === currentUserId
+          ? connection.recipientId
+          : connection.requesterId;
 
       connectionMap.set(otherId, {
         status: connection.status,
         direction:
-          requesterId === currentUserIdString
+          connection.requesterId === currentUserId
             ? "sent"
             : "received"
       });
     });
 
-    const results = students
-      .filter(
-        student =>
-          student._id.toString() !== currentUserIdString
-      )
-      .map(student => ({
-        ...student.toObject(),
-        connection:
-          connectionMap.get(student._id.toString()) || null
-      }));
+    const results = students.map(student => ({
+      ...student,
+      connection: connectionMap.get(student.id) || null
+    }));
 
     return res.status(200).json({
       success: true,
@@ -158,7 +166,6 @@ exports.discoverStudents = async (req, res) => {
         totalPages: Math.ceil(total / pageLimit)
       }
     });
-
   } catch (error) {
     console.error("Discover students error:", error);
 
