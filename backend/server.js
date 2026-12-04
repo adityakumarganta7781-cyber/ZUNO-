@@ -13,33 +13,68 @@ const { connectDB, prisma } = require("./config/prisma");
 const app = express();
 const server = http.createServer(app);
 
+const PORT = process.env.PORT || 5001;
+
 const allowedOrigins = [
-  "http://localhost:3005",
   "http://localhost:3000",
-  "http://localhost:3002",
   "http://localhost:3001",
+  "http://localhost:3002",
+  "http://localhost:3003",
+  "http://localhost:3004",
+  "http://localhost:3005",
   "https://zuno-seven-rose.vercel.app"
 ];
 
+const isAllowedOrigin = (origin) => {
+  if (!origin) return true;
+
+  if (allowedOrigins.includes(origin)) {
+    return true;
+  }
+
+  // Allow localhost development ports.
+  if (/^http:\/\/localhost:\d+$/.test(origin)) {
+    return true;
+  }
+
+  return false;
+};
+
+// CORS CONFIGURATION
 app.use(cors({
   origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin)) {
+    if (isAllowedOrigin(origin)) {
       return callback(null, true);
     }
 
+    console.error("Blocked CORS origin:", origin);
     return callback(new Error("Not allowed by CORS"));
   },
-  credentials: true
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: [
+    "Content-Type",
+    "Authorization",
+    "Accept",
+    "X-Requested-With"
+  ]
 }));
 
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
+// SOCKET.IO CONFIGURATION
 const io = new Server(server, {
   cors: {
-    origin: allowedOrigins,
-    methods: ["GET", "POST"],
+    origin: (origin, callback) => {
+      if (isAllowedOrigin(origin)) {
+        return callback(null, true);
+      }
+
+      return callback(new Error("Not allowed by CORS"));
+    },
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
     credentials: true
   }
 });
@@ -121,9 +156,7 @@ io.on("connection", (socket) => {
           }
         });
 
-      if (!participant) {
-        return;
-      }
+      if (!participant) return;
 
       io.to(message.conversationId).emit(
         "receiveMessage",
@@ -144,7 +177,8 @@ io.on("connection", (socket) => {
 app.get("/", (req, res) => {
   res.json({
     success: true,
-    message: "ZUNO Backend API is running"
+    message: "ZUNO Backend API is running",
+    port: PORT
   });
 });
 
@@ -166,6 +200,31 @@ app.use("/api/projects", require("./routes/projectRoutes"));
 app.use("/api/marketplace", require("./routes/marketplaceRoutes"));
 app.use("/api/startups", require("./routes/startupRoutes"));
 
+// NOT FOUND HANDLER
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    message: `API route not found: ${req.method} ${req.originalUrl}`
+  });
+});
+
+// ERROR HANDLER
+app.use((error, req, res, next) => {
+  console.error("Backend error:", error.message);
+
+  if (error.message === "Not allowed by CORS") {
+    return res.status(403).json({
+      success: false,
+      message: "Request origin is not allowed by CORS."
+    });
+  }
+
+  return res.status(error.status || 500).json({
+    success: false,
+    message: error.message || "Internal server error."
+  });
+});
+
 // START SERVER
 const startServer = async () => {
   try {
@@ -179,11 +238,13 @@ const startServer = async () => {
 
     await connectDB();
 
-    const PORT = process.env.PORT || 5001;
-
     server.listen(PORT, () => {
-      console.log(`ZUNO backend running on port ${PORT}`);
+      console.log("-----------------------------------");
+      console.log("ZUNO BACKEND STARTED SUCCESSFULLY");
+      console.log(`Backend URL: http://localhost:${PORT}`);
+      console.log("Frontend CORS: enabled");
       console.log("Supabase PostgreSQL connection established");
+      console.log("-----------------------------------");
     });
   } catch (error) {
     console.error("Server startup failed:", error.message);
