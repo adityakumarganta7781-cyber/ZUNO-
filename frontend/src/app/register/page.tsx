@@ -1,7 +1,7 @@
 
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
@@ -21,10 +21,22 @@ import {
   BookMarked,
   Eye,
   EyeOff,
-  ChevronDown
+  ChevronDown,
+  Search
 } from "lucide-react";
 
 type Role = "student" | "faculty";
+
+type University = {
+  id: string;
+  name: string;
+  courses: string[];
+};
+
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL ||
+  (process.env.NODE_ENV === "production" ? "" : "http://localhost:5001")
+).replace(/\/+$/, "");
 
 const countries: {
   code: CountryCode;
@@ -48,6 +60,12 @@ export default function RegisterPage() {
   const [selectedCountry, setSelectedCountry] = useState<CountryCode>("IN");
   const [showPassword, setShowPassword] = useState(false);
 
+  const [universities, setUniversities] = useState<University[]>([]);
+  const [universitiesLoading, setUniversitiesLoading] = useState(true);
+  const [universitiesError, setUniversitiesError] = useState("");
+  const [universitySearch, setUniversitySearch] = useState("");
+  const [showUniversityOptions, setShowUniversityOptions] = useState(false);
+
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -60,6 +78,62 @@ export default function RegisterPage() {
 
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    let isActive = true;
+
+    const fetchUniversities = async () => {
+      try {
+        const response = await fetch(`${API_URL}/api/universities`, {
+          method: "GET",
+          headers: {
+            Accept: "application/json"
+          },
+          cache: "no-store"
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || "Unable to load universities.");
+        }
+
+        if (isActive) {
+          setUniversities(
+            Array.isArray(data.universities) ? data.universities : []
+          );
+        }
+      } catch (err) {
+        if (isActive) {
+          setUniversitiesError(
+            err instanceof Error
+              ? err.message
+              : "Unable to load universities. Please refresh the page."
+          );
+        }
+      } finally {
+        if (isActive) {
+          setUniversitiesLoading(false);
+        }
+      }
+    };
+
+    void fetchUniversities();
+
+    return () => {
+      isActive = false;
+    };
+  }, []);
+
+  const selectedUniversity = universities.find(
+    (university) => university.name === form.university
+  );
+
+  const availableCourses = selectedUniversity?.courses ?? [];
+
+  const filteredUniversities = universities.filter((university) =>
+    university.name.toLowerCase().includes(universitySearch.trim().toLowerCase())
+  );
 
   const selectedCountryConfig = countries.find(
     (country) => country.code === selectedCountry
@@ -172,7 +246,10 @@ export default function RegisterPage() {
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
-                onClick={() => setRole("student")}
+                onClick={() => {
+                  setRole("student");
+                  setForm((current) => ({ ...current, course: "" }));
+                }}
                 className={`flex flex-col items-center gap-2 rounded-xl border-2 p-4 transition ${
                   role === "student"
                     ? "border-[#641C32] bg-[#F8F3F4] text-[#641C32]"
@@ -186,7 +263,10 @@ export default function RegisterPage() {
 
               <button
                 type="button"
-                onClick={() => setRole("faculty")}
+                onClick={() => {
+                  setRole("faculty");
+                  setForm((current) => ({ ...current, course: "" }));
+                }}
                 className={`flex flex-col items-center gap-2 rounded-xl border-2 p-4 transition ${
                   role === "faculty"
                     ? "border-[#641C32] bg-[#F8F3F4] text-[#641C32]"
@@ -314,19 +394,108 @@ export default function RegisterPage() {
               University / Institution
             </label>
 
-            <div className="flex items-center gap-3 rounded-xl border border-[#E8DADF] bg-[#F8F3F4] px-4 focus-within:border-[#641C32]">
-              <Building2 size={18} className="text-[#8F5368]" />
-              <input
-                required
-                type="text"
-                placeholder="Enter your institution"
-                value={form.university}
-                onChange={(e) =>
-                  setForm({ ...form, university: e.target.value })
-                }
-                className="w-full bg-transparent py-3 outline-none"
-              />
+            <div className="relative">
+              <div className="flex items-center gap-3 rounded-xl border border-[#E8DADF] bg-[#F8F3F4] px-4 focus-within:border-[#641C32]">
+                <Building2 size={18} className="shrink-0 text-[#8F5368]" />
+                <input
+                  required
+                  type="text"
+                  role="combobox"
+                  aria-label="Search and select university"
+                  aria-autocomplete="list"
+                  aria-expanded={showUniversityOptions}
+                  aria-controls="university-options"
+                  autoComplete="off"
+                  placeholder={
+                    universitiesLoading
+                      ? "Loading universities..."
+                      : "Search your university..."
+                  }
+                  value={showUniversityOptions ? universitySearch : form.university}
+                  disabled={universitiesLoading || !!universitiesError}
+                  onFocus={() => {
+                    setUniversitySearch("");
+                    setShowUniversityOptions(true);
+                  }}
+                  onBlur={() => {
+                    setShowUniversityOptions(false);
+                    setUniversitySearch("");
+                  }}
+                  onChange={(e) => {
+                    setUniversitySearch(e.target.value);
+                    setShowUniversityOptions(true);
+                    if (form.university) {
+                      setForm((current) => ({
+                        ...current,
+                        university: "",
+                        course: ""
+                      }));
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      setShowUniversityOptions(false);
+                      setUniversitySearch("");
+                    }
+                    if (e.key === "Enter" && showUniversityOptions && filteredUniversities.length > 0) {
+                      e.preventDefault();
+                      const university = filteredUniversities[0];
+                      setForm((current) => ({
+                        ...current,
+                        university: university.name,
+                        course: ""
+                      }));
+                      setUniversitySearch("");
+                      setShowUniversityOptions(false);
+                    }
+                  }}
+                  className="w-full min-w-0 bg-transparent py-3 outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                />
+                <Search size={17} className="shrink-0 text-[#8F5368]" />
+              </div>
+
+              {showUniversityOptions && !universitiesLoading && !universitiesError && (
+                <div
+                  id="university-options"
+                  role="listbox"
+                  className="absolute z-30 mt-2 max-h-60 w-full overflow-y-auto rounded-xl border border-[#E8DADF] bg-white p-1 shadow-xl"
+                >
+                  {filteredUniversities.length > 0 ? (
+                    filteredUniversities.map((university) => (
+                      <button
+                        key={university.id}
+                        type="button"
+                        role="option"
+                        aria-selected={form.university === university.name}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          setForm((current) => ({
+                            ...current,
+                            university: university.name,
+                            course: ""
+                          }));
+                          setUniversitySearch("");
+                          setShowUniversityOptions(false);
+                        }}
+                        className="w-full rounded-lg px-3 py-2.5 text-left text-sm text-[#301B22] transition hover:bg-[#F8F3F4] focus:bg-[#F8F3F4] focus:outline-none"
+                      >
+                        {university.name}
+                      </button>
+                    ))
+                  ) : (
+                    <p className="px-3 py-3 text-sm text-[#7D656D]">
+                      No universities found. Try another search.
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
+
+            {universitiesError && (
+              <p className="mt-2 text-xs text-red-500">
+                {universitiesError} Please refresh the page and try again.
+              </p>
+            )}
           </div>
 
           <div>
@@ -335,22 +504,53 @@ export default function RegisterPage() {
             </label>
 
             <div className="flex items-center gap-3 rounded-xl border border-[#E8DADF] bg-[#F8F3F4] px-4 focus-within:border-[#641C32]">
-              <BookMarked size={18} className="text-[#8F5368]" />
-              <input
-                required
-                type="text"
-                placeholder={
-                  role === "student"
-                    ? "e.g. B.Tech Biotechnology"
-                    : "e.g. Department of Biotechnology"
-                }
-                value={form.course}
-                onChange={(e) =>
-                  setForm({ ...form, course: e.target.value })
-                }
-                className="w-full bg-transparent py-3 outline-none"
-              />
+              <BookMarked size={18} className="shrink-0 text-[#8F5368]" />
+
+              {role === "student" ? (
+                <select
+                  required
+                  value={form.course}
+                  disabled={!selectedUniversity || availableCourses.length === 0}
+                  onChange={(e) =>
+                    setForm({ ...form, course: e.target.value })
+                  }
+                  className="w-full bg-transparent py-3 outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <option value="">
+                    {!form.university
+                      ? "Select a university first"
+                      : availableCourses.length === 0
+                        ? "No courses available"
+                        : "Select your course"}
+                  </option>
+                  {availableCourses.map((course) => (
+                    <option key={course} value={course}>
+                      {course}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  required
+                  type="text"
+                  placeholder="e.g. Department of Biotechnology"
+                  value={form.course}
+                  onChange={(e) =>
+                    setForm({ ...form, course: e.target.value })
+                  }
+                  className="w-full bg-transparent py-3 outline-none"
+                />
+              )}
             </div>
+
+            {role === "student" &&
+              selectedUniversity &&
+              availableCourses.length === 0 && (
+                <p className="mt-2 text-xs text-[#7D656D]">
+                  No courses are currently listed for this university. Please
+                  contact the ZUNO team to update its course list.
+                </p>
+              )}
           </div>
 
           {role === "student" && (
